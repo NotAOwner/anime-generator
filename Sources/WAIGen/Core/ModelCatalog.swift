@@ -215,17 +215,6 @@ enum ModelCatalog {
                 fast: .init(sampler: .euler, scheduler: .normal, steps: 16)),
             source: "Civitai 2544636 v1.0: Euler a normal, 20-30 steps, CFG 4-5, hires ≤1.5x/20 steps/denoise 0.35-0.5"),
         ModelPreset(
-            // epsilon-prediction SDXL (Illustrious-based), so the WAI v16 engine and its speed-ups apply as they are;
-            // the V-Pred versions need a different prediction type and schedule
-            id: "noobai-xl-11", name: "NoobAI-XL 1.1", engine: .sdxl,
-            checkpoint: "checkpoints/NoobAI-XL-v1.1.safetensors",
-            diffusionModel: nil, llm: nil, vae: nil, characterList: .wai160,
-            defaults: PresetDefaults(
-                width: 832, height: 1216, steps: 28, cfg: 5, sampler: .eulerA, scheduler: .normal,
-                hiresEnabled: true, hiresScale: 1.5, hiresSteps: 15, hiresDenoise: 0.4, maxHiresScale: 2,
-                qualityPrefix: "masterpiece, best quality, newest, absurdres, highres, safe", negative: noobaiNegative),
-            source: "Hugging Face Laxhar/noobai-XL-1.1 (EPS): Euler a, 25-30 steps, CFG 5-6, ~1024² (832×1216 recommended)"),
-        ModelPreset(
             // the V-Pred 1.0 release of the same base model: v-prediction + zero terminal SNR, which the engine
             // detects from the checkpoint itself; Euler only, no Karras, CFG Rescale recommended
             id: "noobai-xl-vpred-10", name: "NoobAI-XL V-Pred 1.0", engine: .sdxl,
@@ -242,20 +231,6 @@ enum ModelCatalog {
                 prediction: .v, cfgRescale: 0.7),
             source: "Civitai 833294 v1190596 (V-Pred 1.0): Euler normal only (no Karras), 28-35 steps, CFG 4-5, "
                 + "832x1216, CFG Rescale ~0.7 recommended, zero terminal SNR"),
-        ModelPreset(
-            // Z-Image Turbo fine-tuned for anime, all in one file (NextDiT + Qwen3-4B + Flux VAE); distilled for ~9 steps
-            // at CFG 1 (one model call per step, the negative prompt isn't used). No LoRAs yet.
-            id: "z-image-anime-turbo", name: "Z-Image Anime (Turbo)", engine: .zimage,
-            checkpoint: "checkpoints/z-image-anime-aio-bf16.safetensors",
-            diffusionModel: nil, llm: nil, vae: nil, characterList: .wai160,
-            defaults: PresetDefaults(
-                // the creator's ComfyUI workflow: 832×1216, 9 steps, CFG 1, Euler a with the beta schedule, shift 3
-                width: 832, height: 1216, steps: 9, cfg: 1, sampler: .eulerA, scheduler: .beta,
-                // hi-res: 3 steps at denoise 0.30 looks like 5 at 0.35 for ~30 % less time (PERFORMANCE.md, round 12)
-                hiresEnabled: false, hiresScale: 1.5, hiresSteps: 3, hiresDenoise: 0.30, maxHiresScale: 1.5,
-                qualityPrefix: "anime style, masterpiece, best quality", negative: "",
-                fast: .init(sampler: .eulerA, scheduler: .beta, steps: 9), distilled: true),
-            source: "Civitai 2259646 v2543657 (Z-Image-Turbo-Anime AIO BF16): ~9 steps, CFG 1, Euler a, beta, 832×1216"),
         ModelPreset(
             // WAI0731's NoobAI v-prediction merge: the V-Pred engine (v-prediction + zero terminal SNR + CFG Rescale)
             id: "wai-shuffle-noob-vpred", name: "WAI-SHUFFLE-NOOB V-Pred", engine: .sdxl,
@@ -301,7 +276,6 @@ enum ModelCatalog {
     /// Where each model file comes from (the setup window's "Get It" buttons), by path in the models folder.
     static let sources: [String: (site: String, url: URL)] = [
         "checkpoints/waiIllustriousSDXL_v160.safetensors": ("Civitai", URL(string: "https://civitai.com/models/827184")!),
-        "checkpoints/NoobAI-XL-v1.1.safetensors": ("Hugging Face", URL(string: "https://huggingface.co/Laxhar/noobai-XL-1.1")!),
         "checkpoints/noobaiXLNAIXL_vPred10Version.safetensors":
             ("Civitai", URL(string: "https://civitai.com/models/833294?modelVersionId=1190596")!),
         "diffusion_models/waiANIMA_v10Base10.safetensors": ("Civitai", URL(string: "https://civitai.com/models/2544636")!),
@@ -318,8 +292,6 @@ enum ModelCatalog {
             ("Civitai", URL(string: "https://civitai.com/models/376130?modelVersionId=2940478")!),
         "diffusion_models/anima-turbo-v1.1.safetensors":
             ("Civitai", URL(string: "https://civitai.com/models/2458426?modelVersionId=3263843")!),
-        "checkpoints/z-image-anime-aio-bf16.safetensors":
-            ("Civitai", URL(string: "https://civitai.com/models/2259646?modelVersionId=2543657")!),
     ]
 
     static func preset(_ id: String) -> ModelPreset { presets.first { $0.id == id } ?? presets[0] }

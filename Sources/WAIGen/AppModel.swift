@@ -293,6 +293,11 @@ final class AppModel {
     func start() {
         guard !started else { return }
         started = true
+        // the saved model may have been removed from the list (deleted model): back to the first one
+        if !ModelCatalog.presets.contains(where: { $0.id == settings.modelID }) {
+            settings.apply(ModelCatalog.presets[0])
+            characterList = ModelCatalog.presets[0].characterList
+        }
         if let upgraded = ModelCatalog.legacyNegatives[settings.negative] { settings.negative = upgraded }
         // 2026-11: the presets went from 20 to 15 hi-res steps (same look, a quarter less hi-res time)
         if UserDefaults.standard.integer(forKey: "settingsRevision") < 2 {
