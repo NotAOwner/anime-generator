@@ -1,11 +1,18 @@
 # Changelog
 
-## Unreleased
+## 0.6.1 (2026-11-29)
 
+- **Live preview in the gallery**: while an image generates, its tile sits at the front of the gallery strip — a
+  spinner, then the preview as it forms, with the step's progress along the bottom — and picking another image in the
+  gallery shows that image on the canvas instead of the forming one; a click on the tile goes back to the preview.
 - **Save as wallpaper**: Image → "Save as iPhone Pro Max Wallpaper" / "Save as MacBook Pro 14" Wallpaper" (also in the
   image's Upscale menu) upscales the image with the hi-res upscaler, scales it to cover the screen and crops the
   centre to exactly 1320 × 2868 or 3024 × 1964, saved as a new image. With the wallpaper sizes it trims only a few
   pixels; other sizes are cropped to the screen's shape.
+- **NoobAI-XL 1.1 and Z-Image Anime (Turbo) removed** from the model list (their files are no longer on this Mac). The
+  Z-Image engine stays in the code and in `waigen-cli`, without a preset.
+
+Update: **WAI Gen → Check for Updates…** (or the automatic check) offers this version.
 
 ## 0.6.0 (2026-11-24)
 
