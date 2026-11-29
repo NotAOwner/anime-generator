@@ -54,7 +54,7 @@ struct ImageStage: View {
                 .contentShape(Rectangle())
                 // clicking the canvas ends text editing, so ← / → browse the gallery
                 .onTapGesture { NSApp.keyWindow?.makeFirstResponder(nil) }
-            if let preview = model.livePreview {
+            if model.showsLivePreview, let preview = model.livePreview {
                 Image(nsImage: preview)
                     .resizable()
                     .interpolation(.high)
@@ -221,7 +221,7 @@ struct GalleryStrip: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if model.gallery.isEmpty {
+        if model.gallery.isEmpty, !model.isBusy {
             Text("Your images will appear here")
                 .foregroundStyle(.tertiary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -229,6 +229,11 @@ struct GalleryStrip: View {
             ScrollViewReader { scroller in
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 8) {
+                    // the image being generated: its tile fills in as the preview arrives, click it to see it big
+                    if model.isBusy {
+                        LivePreviewThumb()
+                            .id(Self.previewID)
+                    }
                     ForEach(model.gallery) { item in
                         GalleryThumb(item: item, selected: model.selection == item)
                             .id(item.id)
@@ -260,8 +265,60 @@ struct GalleryStrip: View {
             .onChange(of: model.selection) { _, item in
                 if let item { withAnimation(.easeOut(duration: 0.15)) { scroller.scrollTo(item.id) } }
             }
+            .onChange(of: model.isBusy) { _, busy in
+                // a generation started: show its tile at the front of the strip
+                if busy { withAnimation(.easeOut(duration: 0.15)) { scroller.scrollTo(Self.previewID, anchor: .leading) } }
+            }
             }
         }
+    }
+
+    private static let previewID = "live-preview"
+}
+
+/// The tile of the image being generated. It shows the live preview as it forms (a spinner until the first one
+/// arrives); clicking it shows the forming image on the canvas again after browsing the gallery.
+struct LivePreviewThumb: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Button {
+            NSApp.keyWindow?.makeFirstResponder(nil)
+            model.showsLivePreview = true
+        } label: {
+            ZStack {
+                if let preview = model.livePreview {
+                    Image(nsImage: preview).resizable().scaledToFill()
+                } else {
+                    Rectangle().fill(.quaternary)
+                    ProgressView().controlSize(.small)
+                }
+            }
+            .frame(width: 58, height: 76)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay(alignment: .bottom) {
+                if let f = model.progress?.fraction {
+                    ProgressView(value: f)
+                        .progressViewStyle(.linear)
+                        .controlSize(.mini)
+                        .tint(.accentColor)
+                        .padding(4)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if model.livePreview != nil {
+                    Image(systemName: "eye")
+                        .font(.system(size: 9, weight: .bold))
+                        .padding(3)
+                        .background(.regularMaterial, in: Circle())
+                        .padding(3)
+                }
+            }
+            .overlay(RoundedRectangle(cornerRadius: 6)
+                .strokeBorder(model.showsLivePreview ? Color.accentColor : .clear, lineWidth: 2))
+        }
+        .buttonStyle(.plain)
+        .help("The image forming now (live preview)")
     }
 }
 

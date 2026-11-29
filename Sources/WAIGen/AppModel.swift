@@ -48,6 +48,10 @@ final class AppModel {
     var displayedImage: NSImage?
     /// The image forming during the current generation (small latent projection).
     var livePreview: NSImage?
+    /// During a generation, whether the canvas shows the live preview instead of the selected gallery image.
+    /// Picking a gallery image turns it off (the preview keeps forming); its tile at the front of the gallery turns it
+    /// back on.
+    var showsLivePreview = true
     var errorMessage: String?
     var showInspector = true
     /// the sidebar thumbnail under the pointer, shown bigger over the canvas
@@ -598,6 +602,7 @@ final class AppModel {
         idleTimer?.invalidate()
         let job = pending.removeFirst()
         running = job
+        showsLivePreview = true   // each new generation shows its own preview first
         progress = ProgressInfo(title: "Starting…", fraction: nil)
         stepStart = nil
         let generator = generator
@@ -745,6 +750,9 @@ final class AppModel {
     func show(_ item: GalleryItem) {
         selection = item
         displayedImage = NSImage(contentsOf: item.url)
+        // picking an image while one is generating shows that image, not the live preview (its tile at the front of
+        // the gallery brings the preview back)
+        if isBusy { showsLivePreview = false }
     }
 
     /// Restore prompt, characters and settings from a saved image. An upscaled image's record holds the
