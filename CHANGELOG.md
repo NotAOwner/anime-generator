@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0 (2026-11-30)
+
+- **MLX-Gen**: the app is renamed from WAI Gen, and so is the repository ([NotAOwner/mlx-gen](https://github.com/NotAOwner/mlx-gen)).
+  Same app, same bundle id and folders, so settings, model folder, downloads and the gallery carry over. The Bonjour
+  type stays `_waigen._tcp`, so Macs on different versions still find each other; the CLI is now `mlxgen-cli`.
+- The release also carries `WAI-Gen.zip`: a copy from before the rename looks for that name (and the same bundle id)
+  and installs this version by itself. New downloads use `MLX-Gen.zip`.
+
 ## 0.6.1 (2026-11-29)
 
 - **Live preview in the gallery**: while an image generates, its tile sits at the front of the gallery strip — a
