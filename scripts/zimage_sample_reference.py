@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """End-to-end Z-Image reference from the local ComfyUI: samples one image from the step-0 noise
-(ref.safetensors "noise", 1024x1024) with a deterministic sampler (Euler), so WAI Gen's MLX pipeline can be
+(ref.safetensors "noise", 1024x1024) with a deterministic sampler (Euler), so MLX-Gen's MLX pipeline can be
 compared pixel for pixel on the same noise:
 
     /Users/cookies/ComfyUI-Installs/ComfyUI/ComfyUI/.venv/bin/python3 scripts/zimage_sample_reference.py [scheduler]
-    waigen-cli --zimage <aio> -p "<PROMPT>" -W 1024 -H 1024 --steps 9 --sampler euler --scheduler beta \
+    mlxgen-cli --zimage <aio> -p "<PROMPT>" -W 1024 -H 1024 --steps 9 --sampler euler --scheduler beta \
         --zimage-noise /Users/cookies/Developer/zimage-ref/ref.safetensors:noise -o mlx.png
 
 Writes /Users/cookies/Developer/zimage-ref/comfy_euler_<scheduler>[_<lora>].png. Scheduler: beta (default) or simple.

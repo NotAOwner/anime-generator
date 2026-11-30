@@ -372,7 +372,7 @@ struct ImageInfoView: View {
                 .padding(.top, 4)
             } else {
                 Text(item.url.lastPathComponent).font(.headline)
-                Text("No WAI Gen information in this image.").foregroundStyle(.secondary)
+                Text("No MLX-Gen information in this image.").foregroundStyle(.secondary)
             }
         }
         .padding(14)

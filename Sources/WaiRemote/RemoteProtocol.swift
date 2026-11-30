@@ -1,6 +1,6 @@
 import Foundation
 
-// WAI Gen's generator protocol: one WebSocket connection per request between the app on a laptop (client)
+// MLX-Gen's generator protocol: one WebSocket connection per request between the app on a laptop (client)
 // and the app on the Mac with the models (server). Text frames carry `RemoteMessage` JSON; the finished image
 // is a binary frame (PNG) sent right before the "done" message.
 //

@@ -116,7 +116,7 @@ public final class WaiAnima {
         tokenizer = try AnimaTokenizer()
         // keep MLX's buffer cache bounded (as WaiSDXL does): the hi-res pass and its VAE decode otherwise leave
         // tens of GB of freed buffers cached
-        Memory.cacheLimit = (Int(ProcessInfo.processInfo.environment["WAIGEN_CACHE_LIMIT_GB"] ?? "") ?? 2) << 30
+        Memory.cacheLimit = (Int(ProcessInfo.processInfo.environment["MLXGEN_CACHE_LIMIT_GB"] ?? "") ?? 2) << 30
     }
 
     public convenience init(diffusionModel: URL, llm: URL, vae: URL) throws {

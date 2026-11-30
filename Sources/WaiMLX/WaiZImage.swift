@@ -60,7 +60,7 @@ public final class WaiZImage {
             """.utf8))
         vae = try loadLDMVAE(try loadArrays(url: url), prefix: "vae.", configuration: config)
         guard !vae.quantProjections else { throw WaiZImageError("\(url.lastPathComponent): unexpected VAE (quant_conv)") }
-        Memory.cacheLimit = (Int(ProcessInfo.processInfo.environment["WAIGEN_CACHE_LIMIT_GB"] ?? "") ?? 2) << 30
+        Memory.cacheLimit = (Int(ProcessInfo.processInfo.environment["MLXGEN_CACHE_LIMIT_GB"] ?? "") ?? 2) << 30
     }
 
     // MARK: schedule

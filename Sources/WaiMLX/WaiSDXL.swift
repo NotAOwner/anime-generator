@@ -286,8 +286,8 @@ public final class WaiSDXL {
 
     /// Run the UNet through `MLX.compile` (fuses its many small element-wise kernels). The model is
     /// passed as state, so LoRA weight changes are picked up; MLX recompiles when the image size changes.
-    /// Off: WAIGEN_COMPILE=0.
-    public var compileUNet = ProcessInfo.processInfo.environment["WAIGEN_COMPILE"] != "0"
+    /// Off: MLXGEN_COMPILE=0.
+    public var compileUNet = ProcessInfo.processInfo.environment["MLXGEN_COMPILE"] != "0"
 
     private lazy var compiledUNet: ([MLXArray]) -> [MLXArray] = {
         let unet = self.unet

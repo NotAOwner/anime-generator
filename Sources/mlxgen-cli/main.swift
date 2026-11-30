@@ -1,13 +1,13 @@
-// waigen-cli — command-line front end for the WAI engines (testing and benchmarks). Everything runs in MLX.
+// mlxgen-cli — command-line front end for the WAI engines (testing and benchmarks). Everything runs in MLX.
 //
 // WAI-illustrious SDXL:
-//   waigen-cli --model <checkpoint.safetensors> --prompt "..." [options]
+//   mlxgen-cli --model <checkpoint.safetensors> --prompt "..." [options]
 // Z-Image (Turbo, all-in-one checkpoint):
-//   waigen-cli --zimage <z-image-anime-aio-bf16.safetensors> -p "..." [-W 832 -H 1216] [--steps 9] [--cfg 1]
+//   mlxgen-cli --zimage <z-image-anime-aio-bf16.safetensors> -p "..." [-W 832 -H 1216] [--steps 9] [--cfg 1]
 //              [--sampler euler_a|euler|dpm++2m] [--scheduler beta|simple] [--zimage-noise ref.safetensors:noise]
 //              [--zimage-check ref.safetensors] (text encoder, DiT and VAE against scripts/zimage_reference.py)
 // WAI-ANIMA:
-//   waigen-cli --diffusion-model <anima.safetensors> --llm <qwen_3_06b_base.safetensors>
+//   mlxgen-cli --diffusion-model <anima.safetensors> --llm <qwen_3_06b_base.safetensors>
 //              --vae <qwen_image_vae.safetensors> --prompt "..." [options]
 // Options: [--negative "..."] [-W 1024] [-H 1344] [--steps 28] [--cfg 6] [--sampler ...] [--scheduler ...]
 //          [--seed 42] [--hires 1.5 --hires-steps 15 --hires-denoise 0.4 --hires-upscaler <esrgan>]
@@ -127,12 +127,12 @@ let zimageQuant = take("--zimage-quant").flatMap(Int.init)     // quantize the Z
 let zimageTEQuant = take("--zimage-te-quant").flatMap(Int.init) // quantize its Qwen3-4B text encoder
 let benchConv = flag("--bench-conv")              // 3x3 convs: MLX's conv2d vs matmul rewrites (time + diff)
 let serveTest = take("--serve-test")              // port: a test generator (dummy images) to check the protocol
-let remoteAddress = take("--remote")             // host[:port] of a Mac sharing WAI Gen: generate there
+let remoteAddress = take("--remote")             // host[:port] of a Mac sharing MLX-Gen: generate there
 let remoteCode = take("--code") ?? ""             // its pairing code
 let remotePreset = take("--preset") ?? "wai-v16"  // with --remote: preset id (wai-v16, wai-anima)
 let makeLycoris = take("--make-test-lycoris")     // dir: synthetic LoHa / LoKr / LoRA files for WAI-ANIMA
 let repeats = take("--repeat").flatMap(Int.init) ?? 1
-let output = take("--output", "-o") ?? "waigen.png"
+let output = take("--output", "-o") ?? "mlxgen.png"
 if !args.isEmpty { fail("unknown arguments: \(args)") }
 
 func outputURL(_ run: Int) -> URL {
@@ -188,7 +188,7 @@ if benchConv {
         return Date().timeIntervalSince(t) / Double(runs)
     }
     // (label, N, H, W, Cin, Cout, dtype)
-    let shapes: [(String, Int, Int, Int, Int, Int, DType)] = ProcessInfo.processInfo.environment["WAIGEN_CONV_SET"] == "low" ? [
+    let shapes: [(String, Int, Int, Int, Int, Int, DType)] = ProcessInfo.processInfo.environment["MLXGEN_CONV_SET"] == "low" ? [
         ("UNet 1024x1344 lowest res, 1280 -> 1280", 2, 42, 32, 1280, 1280, .float16),
         ("UNet 1024x1344 lowest res, 2560 -> 1280", 2, 42, 32, 2560, 1280, .float16),
         ("UNet 1024x1344 lowest res, 1920 -> 1280", 2, 42, 32, 1920, 1280, .float16),
@@ -249,7 +249,7 @@ if let serveTest {
         func cancelRemote(id: UUID) { print("cancel \(id)") }
     }
     let handler = Dummy()
-    let server = RemoteServer(handler: handler, code: "TST-123", name: "waigen test", port: UInt16(serveTest) ?? 47861)
+    let server = RemoteServer(handler: handler, code: "TST-123", name: "mlxgen test", port: UInt16(serveTest) ?? 47861)
     server.onStatus = { print("server: \($0)") }
     server.onActivity = { c, r in print("activity: \(c) \(r)") }
     do { try server.start() } catch { fail(error.localizedDescription) }

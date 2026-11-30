@@ -4,7 +4,7 @@ import Network
 /// One WebSocket (Network.framework) carrying `RemoteMessage` JSON in text frames and images in binary frames.
 final class WSChannel: @unchecked Sendable {
     let connection: NWConnection
-    private let queue = DispatchQueue(label: "waigen.remote.channel")
+    private let queue = DispatchQueue(label: "mlxgen.remote.channel")
 
     enum Frame {
         case message(RemoteMessage)
@@ -22,7 +22,7 @@ final class WSChannel: @unchecked Sendable {
 
     init(_ connection: NWConnection) { self.connection = connection }
 
-    static let localNetworkHint = "macOS is blocking WAI Gen from the local network: turn WAI Gen on in System Settings → "
+    static let localNetworkHint = "macOS is blocking MLX-Gen from the local network: turn MLX-Gen on in System Settings → "
         + "Privacy & Security → Local Network (or use the other Mac's Tailscale address)."
 
     /// Starts the connection and waits until it's ready (or fails, or `timeout` passes). A connection that is
@@ -38,7 +38,7 @@ final class WSChannel: @unchecked Sendable {
                 cont.resume(with: r)
             }
             connection.stateUpdateHandler = { state in
-                if ProcessInfo.processInfo.environment["WAIGEN_REMOTE_DEBUG"] != nil {
+                if ProcessInfo.processInfo.environment["MLXGEN_REMOTE_DEBUG"] != nil {
                     FileHandle.standardError.write(Data("[channel \(connection.endpoint)] \(state)\n".utf8))
                 }
                 switch state {
@@ -55,7 +55,7 @@ final class WSChannel: @unchecked Sendable {
             connection.start(queue: queue)
             queue.asyncAfter(deadline: .now() + timeout) {
                 finish(.failure(lastWait.value.map { Self.describe($0, connection) } ?? RemoteError.connection(
-                    "no answer. Check that WAI Gen is open on the other Mac with “Let other Macs generate on this Mac” on, "
+                    "no answer. Check that MLX-Gen is open on the other Mac with “Let other Macs generate on this Mac” on, "
                     + "and that both Macs are on the same network or Tailscale.")))
             }
         }
@@ -81,7 +81,7 @@ final class WSChannel: @unchecked Sendable {
 
     func send(_ data: Data, opcode: NWProtocolWebSocket.Opcode) async throws {
         let meta = NWProtocolWebSocket.Metadata(opcode: opcode)
-        let context = NWConnection.ContentContext(identifier: "waigen", metadata: [meta])
+        let context = NWConnection.ContentContext(identifier: "mlxgen", metadata: [meta])
         try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
             connection.send(content: data, contentContext: context, isComplete: true, completion: .contentProcessed { error in
                 if let error { c.resume(throwing: RemoteError.connection(error.localizedDescription)) } else { c.resume() }
@@ -166,7 +166,7 @@ public final class RemoteServer: @unchecked Sendable {
     public let name: String
     private weak var handler: RemoteJobHandler?
     private var listener: NWListener?
-    private let queue = DispatchQueue(label: "waigen.remote.server")
+    private let queue = DispatchQueue(label: "mlxgen.remote.server")
     /// "listening", "failed: ..." - for the settings window
     public var onStatus: (@Sendable (String) -> Void)?
     /// a client connected / finished a job (name, running)
@@ -210,8 +210,8 @@ public final class RemoteServer: @unchecked Sendable {
         Task { await self.serve(channel) }
     }
 
-    /// WAIGEN_REMOTE_DEBUG=1: print what happens on each connection
-    private let debug = ProcessInfo.processInfo.environment["WAIGEN_REMOTE_DEBUG"] != nil
+    /// MLXGEN_REMOTE_DEBUG=1: print what happens on each connection
+    private let debug = ProcessInfo.processInfo.environment["MLXGEN_REMOTE_DEBUG"] != nil
     private func log(_ s: String) { if debug { FileHandle.standardError.write(Data("[server] \(s)\n".utf8)) } }
 
     private func serve(_ ch: WSChannel) async {
@@ -340,7 +340,7 @@ public struct RemoteResult: Sendable {
     public let faceRepairSeconds: Double?
 }
 
-/// Talks to a generator (another Mac running WAI Gen with sharing on).
+/// Talks to a generator (another Mac running MLX-Gen with sharing on).
 public struct RemoteClient: Sendable {
     public let endpoint: RemoteEndpoint
     public let code: String
@@ -398,7 +398,7 @@ public struct RemoteClient: Sendable {
         guard m.type == .info, let info = m.info else { throw RemoteError.invalid("unexpected reply") }
         guard info.version == RemoteProtocol.version else {
             ch.close()
-            throw RemoteError.refused("\(info.name) runs another version of WAI Gen; update both Macs")
+            throw RemoteError.refused("\(info.name) runs another version of MLX-Gen; update both Macs")
         }
         return (ch, info)
     }
@@ -449,7 +449,7 @@ public struct RemoteClient: Sendable {
 /// Generators advertised on the local network (Bonjour). Tailscale doesn't carry Bonjour: type the address.
 public final class RemoteBrowser: @unchecked Sendable {
     private var browser: NWBrowser?
-    private let queue = DispatchQueue(label: "waigen.remote.browser")
+    private let queue = DispatchQueue(label: "mlxgen.remote.browser")
     public var onChange: (@Sendable ([RemoteEndpoint]) -> Void)?
 
     public init() {}

@@ -1,4 +1,4 @@
-# Plan: NoobAI-XL V-Pred 1.0 in WAI Gen
+# Plan: NoobAI-XL V-Pred 1.0 in MLX-Gen
 
 Goal: a fourth preset, "NoobAI-XL V-Pred 1.0", on the existing SDXL engine (WaiSDXL), for
 `checkpoints/noobaiXLNAIXL_vPred10Version.safetensors` (already downloaded; the checkpoint has `v_pred` and `ztsnr`
@@ -32,7 +32,7 @@ rescale_betas_zero_snr=True)`.
 5. **Noise start.** Sampling starts at `x = noise * sqrt(1 + σ0²)` (eps "max denoise"); keep that for v. Check that
    σ0 ≈ 4500 gives a finite first step (Euler: `x + (x - d)/σ * (σnext - σ)`).
 6. **Hi-res / refine.** `refinePass` takes the tail of `schedule.sigmas(...)`; it must use the same zero-SNR schedule.
-7. **CLI.** `waigen-cli --vpred` (sets `.v`, the zero-SNR schedule) and `--cfg-rescale 0.7`; also auto-detect: if the
+7. **CLI.** `mlxgen-cli --vpred` (sets `.v`, the zero-SNR schedule) and `--cfg-rescale 0.7`; also auto-detect: if the
    checkpoint has a `v_pred` tensor, use `.v` unless told otherwise. Print which one is used.
 8. **Test (CLI).** Same seed, prompt `masterpiece, best quality, newest, absurdres, highres, safe, 1girl, solo, adult,
    upper body, long hair, white shirt, denim jacket, smile, looking at viewer, city street, day`, 832×1216, Euler,
@@ -43,11 +43,11 @@ rescale_betas_zero_snr=True)`.
      and `--face-repair .../detectors/face_yolov8m.safetensors`.
    - Regression: WAI v16 and NoobAI-XL 1.1 (EPS) with the same seed must be bit-identical to before your change
      (save one image of each from `main` first and compare file hashes or pixels).
-9. **App.** Sources/WAIGen/Core/ModelCatalog.swift: preset `noobai-xl-vpred-10`, name "NoobAI-XL V-Pred 1.0",
+9. **App.** Sources/MLXGen/Core/ModelCatalog.swift: preset `noobai-xl-vpred-10`, name "NoobAI-XL V-Pred 1.0",
    engine `.sdxl`, checkpoint `checkpoints/noobaiXLNAIXL_vPred10Version.safetensors`, 832×1216, Euler (`.euler`,
    scheduler `.normal`), 28 steps, CFG 4.5, hi-res 1.5/15/0.4, `fast` = Euler 20 (no Karras). It needs a way to say
    "v-prediction + zero-SNR + CFG rescale 0.7": add fields to `ModelPreset` (e.g. `prediction`, `cfgRescale`), carry them
-   on `GenerationJob` (Sources/WAIGen/Engine/GenerationService.swift) into `sdxlParameters(_:)`. Remote jobs
+   on `GenerationJob` (Sources/MLXGen/Engine/GenerationService.swift) into `sdxlParameters(_:)`. Remote jobs
    (Sources/WaiRemote/RemoteProtocol.swift) only send the preset id, so the server side reads it from the preset.
 10. **Log** what you measured below (times, what looked right or wrong). Don't release.
 

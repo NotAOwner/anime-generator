@@ -59,7 +59,7 @@ final class AppModel {
     /// the app's main window (set by ContentView)
     @ObservationIgnored weak var mainWindow: NSWindow?
     var loraFiles: [LoRAFile] = []
-    /// Upscaler models WAI Gen can run: (file name, scale)
+    /// Upscaler models MLX-Gen can run: (file name, scale)
     var upscalerFiles: [(name: String, scale: Int)] = []
 
     nonisolated static var upscalerFolder: URL { AppPaths.models.appendingPathComponent("upscale_models", isDirectory: true) }
@@ -218,7 +218,7 @@ final class AppModel {
             sharingStatus = nil
             return
         }
-        let s = RemoteServer(handler: generatorHost, code: Self.shareCode, name: Host.current().localizedName ?? "WAI Gen")
+        let s = RemoteServer(handler: generatorHost, code: Self.shareCode, name: Host.current().localizedName ?? "MLX-Gen")
         s.onStatus = { status in Task { @MainActor in self.sharingStatus = status } }
         s.onActivity = { client, running in
             Task { @MainActor in

@@ -166,8 +166,8 @@ class Transformer2D: Module {
 /// shifted matrix multiplies: those go through MLX's matmul, which uses the M5 GPU's neural accelerators, while
 /// MLX's conv2d kernels don't. 3.0-3.4x faster for these layers at 1024x1344 (1.3-1.6x at the hi-res size)
 /// and more precise than the Winograd conv2d picks at larger sizes (docs/PERFORMANCE.md, round 7). Everywhere
-/// else conv2d is faster and is used. Off with WAIGEN_CONV_MATMUL=0.
-let convAsMatmul = ProcessInfo.processInfo.environment["WAIGEN_CONV_MATMUL"] != "0"
+/// else conv2d is faster and is used. Off with MLXGEN_CONV_MATMUL=0.
+let convAsMatmul = ProcessInfo.processInfo.environment["MLXGEN_CONV_MATMUL"] != "0"
 
 func conv3x3(_ conv: Conv2d, _ x: MLXArray) -> MLXArray {
     let w = conv.weight

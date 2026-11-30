@@ -20,7 +20,7 @@ struct UpdateSettingsSection: View {
             }
             if let release = updater.available {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("WAI Gen \(release.version)\(release.prerelease ? " (beta)" : "") is available")
+                    Text("MLX-Gen \(release.version)\(release.prerelease ? " (beta)" : "") is available")
                         .font(.headline)
                     if !release.notes.isEmpty {
                         ScrollView {

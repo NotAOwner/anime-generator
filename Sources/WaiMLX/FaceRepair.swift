@@ -10,7 +10,7 @@ public struct FaceBox: Sendable {
     }
 }
 
-/// Settings of the ADetailer-style pass (defaults = stable-diffusion.cpp's detailer as WAI Gen uses it).
+/// Settings of the ADetailer-style pass (defaults = stable-diffusion.cpp's detailer as MLX-Gen uses it).
 public struct FaceRepairSettings: Sendable {
     public var strength: Float = 0.4
     public var inpaintSize = 1024

@@ -4,7 +4,7 @@ import MLXNN
 
 /// The Z-Image NextDiT (Lumina-Image-2.0 family with `z_image_modulation`), as in the z-image-anime Turbo AIO, in
 /// MLX. A port of `NextDiT` in ComfyUI's `comfy/ldm/lumina/model.py`, checked against tensors dumped from it
-/// (`scripts/zimage_reference.py`, `waigen-cli --zimage-check`):
+/// (`scripts/zimage_reference.py`, `mlxgen-cli --zimage-check`):
 /// - caption: RMSNorm + Linear (2560 → 3840), padded to a multiple of 32 with the learned `cap_pad_token`, RoPE
 ///   positions (i + 1, 0, 0), then 2 `context_refiner` blocks without modulation;
 /// - image: 2×2 patches of the 16-channel latent (features ordered row, column, channel), Linear (64 → 3840),
@@ -318,8 +318,8 @@ public final class ZImageDiT {
 
     // MARK: forward
 
-    /// Run the forward pass through `MLX.compile` (WAIGEN_COMPILE=1 or set it): traced once per shape.
-    public var compileForward = ProcessInfo.processInfo.environment["WAIGEN_COMPILE"] == "1"
+    /// Run the forward pass through `MLX.compile` (MLXGEN_COMPILE=1 or set it): traced once per shape.
+    public var compileForward = ProcessInfo.processInfo.environment["MLXGEN_COMPILE"] == "1"
     private var compiled: [Bool: @Sendable ([MLXArray]) -> [MLXArray]] = [:]
 
     /// x [1, 16, H, W] (latent, sampler space), sigma (1 = pure noise), context [l, 2560] or [1, l, 2560] (the

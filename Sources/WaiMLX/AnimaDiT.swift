@@ -249,10 +249,10 @@ public final class AnimaDiT {
         return rms(linear(x, "llm_adapter.out_proj"), "llm_adapter.norm")
     }
 
-    /// Run the forward pass through `MLX.compile`. Opt-in (WAIGEN_COMPILE=1): it saves ~3.5 % per forward
+    /// Run the forward pass through `MLX.compile`. Opt-in (MLXGEN_COMPILE=1): it saves ~3.5 % per forward
     /// pass once traced, but cond and uncond have different text lengths, so every image traces it twice
     /// (and again for hi-res) and a whole image ends up no faster (docs/PERFORMANCE.md).
-    public var compileForward = ProcessInfo.processInfo.environment["WAIGEN_COMPILE"] == "1"
+    public var compileForward = ProcessInfo.processInfo.environment["MLXGEN_COMPILE"] == "1"
     private var compiled: [Bool: @Sendable ([MLXArray]) -> [MLXArray]] = [:]
 
     /// x [N, 16, H, W] (latent), timesteps [N], context [N, L, 1024] (Qwen3 states), adapter token ids and

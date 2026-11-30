@@ -1,6 +1,6 @@
 # Performance notes
 
-What makes WAI Gen fast, what was measured, and what was tried and dropped. All numbers are from one
+What makes MLX-Gen fast, what was measured, and what was tried and dropped. All numbers are from one
 Apple M5 Max (128 GB), Release builds, unless noted. "Warm" = models already loaded.
 
 ## Where the time goes (current)
@@ -111,7 +111,7 @@ Notes:
 - stable-diffusion.cpp's fast INT8 path (Metal "TensorOps", the M5's int8 units) is only used for ComfyUI-style
   pre-quantised `int8_tensorwise` safetensors, not for `wtype=q8_0`. Converting WAI-ANIMA to that format wasn't
   pursued because the large step below replaces stable-diffusion.cpp for WAI-ANIMA anyway.
-- The benchmark lives in the CLI: `waigen-cli -m <checkpoint> -p x --bench-unet 1024x1344`.
+- The benchmark lives in the CLI: `mlxgen-cli -m <checkpoint> -p x --bench-unet 1024x1344`.
 
 ### Medium: face repair for WAI v16 / v12 in MLX
 
@@ -186,7 +186,7 @@ changes: Euler a re-injects noise every step, the fast samplers don't). Same see
 | Change | Measured | Kept? |
 |---|---|---|
 | Caching the LLM adapter output across steps (WAI-ANIMA) | the adapter is 4.5 ms of a ~700 ms forward pass (0.6 %) | no |
-| `MLX.compile` on the MLX Anima forward pass | −3.5 % per pass once traced (0.704 → 0.679 s), but cond and uncond have different text lengths, so every image traces it twice (and again for hi-res): a 10-step image went 13.1 → 13.8 s. Bit-identical output | opt-in only (`WAIGEN_COMPILE=1`) |
+| `MLX.compile` on the MLX Anima forward pass | −3.5 % per pass once traced (0.704 → 0.679 s), but cond and uncond have different text lengths, so every image traces it twice (and again for hi-res): a 10-step image went 13.1 → 13.8 s. Bit-identical output | opt-in only (`MLXGEN_COMPILE=1`) |
 | Quantized Anima linears in MLX | bf16 0.784 s per pass; 8-bit affine 0.812 s; mxfp8 0.883 s; 4-bit 0.784 s (and lower quality). With 5 376 image tokens the GEMMs are compute-bound, bf16 is the fast path | no |
 
 ### Medium
@@ -306,7 +306,7 @@ A turbo / few-step distilled LoRA for WAI v16 was left out on purpose: it change
 ## Round 5 (2026-11-20): the last two parts in MLX
 
 The two pieces of WAI-ANIMA still in stable-diffusion.cpp were small, but MLX runs both faster, so they moved.
-Measured with `WAIGEN_SDCPP_LOG=info`, which prints stable-diffusion.cpp's own stage timings.
+Measured with `MLXGEN_SDCPP_LOG=info`, which prints stable-diffusion.cpp's own stage timings.
 
 ### Face detector (`YOLOFaceDetector.swift`), both models
 
@@ -393,7 +393,7 @@ attention/linear layers already run on them. MLX's 3×3 `conv2d` doesn't: it use
 kernels. (The separate 16-core Neural Engine is out of MLX's reach; only Core ML can use it, and on a Max-class
 chip it is far slower than the GPU for models this size.)
 
-`waigen-cli --bench-conv` times three ways of running the 3×3 convolutions of the real models and measures
+`mlxgen-cli --bench-conv` times three ways of running the 3×3 convolutions of the real models and measures
 each against a float32 reference (fp16 / bf16 as the models run):
 
 | Layer (batch as run) | conv2d | im2col + 1 matmul | 9 shifted matmuls | error vs float32: conv2d / 9 matmuls |
@@ -414,7 +414,7 @@ single big im2col matmul gave wrong values (inf) for the hi-res 2560-channel lay
 VAE size (a 9× copy over 2^31 elements), so it isn't used.
 
 `UNet.swift` now runs ResNet 3×3 convolutions with ≥ 1280 input channels at ≤ 4096 positions as nine matmuls
-(13 convolutions per step; `WAIGEN_CONV_MATMUL=0` turns it off). WAI v16, 1024×1344, 28 steps, alternating
+(13 convolutions per step; `MLXGEN_CONV_MATMUL=0` turns it off). WAI v16, 1024×1344, 28 steps, alternating
 off / on (the Mac warming up between runs, which works against "on"): 16.22 / 16.48 → **14.46 / 14.90 s**,
 17.00 / 17.61 → **16.10 / 16.42 s**, 19.02 / 19.72 → **18.03 / 18.01 s**: **6-10 % per image**. Same picture
 (27.7 dB, Euler a amplifying the different rounding).
@@ -422,7 +422,7 @@ off / on (the Mac warming up between runs, which works against "on"): 16.22 / 16
 ## Round 8 (2026-11-22): the 768 px face rule for WAI v16 too
 
 Round 4's rule (repaint at 768 px unless a face crop is bigger) now applies to WAI v16's MLX face repair as well.
-`waigen-cli --detail-only <image> --face-size 1024,768 --repeat 3` repaints the same faces at both sizes, same seed.
+`mlxgen-cli --detail-only <image> --face-size 1024,768 --repeat 3` repaints the same faces at both sizes, same seed.
 Three WAI v16 images at 1536×2016 (1.5× hi-res with RealESRGAN, Step cache on), strength 0.4, 11 masked steps,
 the face pass without the step cache:
 
@@ -618,14 +618,14 @@ groups each file's tensors by module and builds the delta in PyTorch layout, fla
 stable-diffusion.cpp's / ComfyUI's rules: LoRA / LoCon `up·down · α/r`, LoHa `(w1a·w1b) ⊙ (w2a·w2b) · α/r`, LoKr
 `w1 ⊗ w2` (either factor optionally low-rank, `α/r` only then), conv deltas reshaped to MLX's (O, kh, kw, I). LyCORIS
 `train_norm` tensors (`w_norm`, `b_norm`) are added to the norm layers, and CLIP-G's `text_projection` is mapped.
-`waigen-cli --lora-report` applied all 25 files to NoobAI-XL: 792-1129 modules each, 0 unmatched, 0 unsupported.
+`mlxgen-cli --lora-report` applied all 25 files to NoobAI-XL: 792-1129 modules each, 0 unmatched, 0 unsupported.
 DoRA (`dora_scale`) and Tucker-decomposed LyCORIS are still reported as unsupported.
 
 ![NoobAI-XL: no LoRA / LoRA / LoCon / LoKr / LoHa / LoKr with trained norms](images/noobai-lora-formats.jpg)
 
 ## Round 12 (2026-11-24): Z-Image Anime — memory, compile, hi-res, LoRAs
 
-M5 Max, 832×1216, 9 steps, Euler a + beta, CFG 1, `waigen-cli --zimage`. Another job (Metal shader compiles, a port
+M5 Max, 832×1216, 9 steps, Euler a + beta, CFG 1, `mlxgen-cli --zimage`. Another job (Metal shader compiles, a port
 builder) was running on and off, so absolute times swung by up to 2×; options were compared back to back or alternated,
 and hi-res passes against the base pass of the same run.
 
@@ -655,7 +655,7 @@ own LoRA loading from the same noise (Euler, beta): 30.8 dB (32.2 dB without a L
 ## Possible next steps
 
 - Everything runs in MLX (round 6). Before that, stable-diffusion.cpp kept WAI-ANIMA's tokenizers, sampler and masked img2img.
-  Measured what that costs (`WAIGEN_HOOK_TIMING=1` adds up the time inside the MLX diffusion hook): 1024×1344,
+  Measured what that costs (`MLXGEN_HOOK_TIMING=1` adds up the time inside the MLX diffusion hook): 1024×1344,
   25 steps, sampling 31.97 s of which 31.87 s is the MLX model, so **0.10 s (0.3 %)** is stable-diffusion.cpp's
   sampler, CFG and data copies. With every hook set it loads none of its own weights (its log lists 5.4 GB it would
   load; a small job peaks at 7.2 GB, 5.6 GB of which are the MLX weights). Porting the rest (two tokenizers, the

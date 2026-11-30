@@ -60,7 +60,7 @@ struct GenerationRecord: Codable, Hashable {
         if stepCache == true { s += ", Step cache: EasyCache" }
         if let n = hiresGuidanceEvery, n > 1 { s += ", Hires guidance: every \(n) steps" }
         if let src = upscaledFrom { s += ", Upscaled from: \(src)\(upscaleDetailPass == false ? " (upscaler only)" : "")" }
-        s += ", Engine: \(engine), Version: WAI Gen"
+        s += ", Engine: \(engine), Version: MLX-Gen"
         return s
     }
 }
@@ -106,7 +106,7 @@ enum ImageFiles {
             kCGImagePropertyPNGDictionary: [
                 kCGImagePropertyPNGDescription: json,
                 kCGImagePropertyPNGComment: record.parametersText,
-                kCGImagePropertyPNGSoftware: "WAI Gen",
+                kCGImagePropertyPNGSoftware: "MLX-Gen",
             ],
         ]
         CGImageDestinationAddImage(dest, image, props as CFDictionary)

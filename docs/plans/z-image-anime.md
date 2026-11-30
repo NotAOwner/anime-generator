@@ -1,4 +1,4 @@
-# Plan: Z-Image Turbo Anime in WAI Gen (MLX port)
+# Plan: Z-Image Turbo Anime in MLX-Gen (MLX port)
 
 Goal: a new MLX engine, **WaiZImage**, and a preset "Z-Image Anime (Turbo)" for
 `/Users/cookies/ComfyUI-Shared/models/checkpoints/z-image-anime-aio-bf16.safetensors` (20.5 GB, already downloaded,
@@ -47,7 +47,7 @@ Facts from ComfyUI's `_forward` you must match:
   (`Qwen2Tokenizer` in Sources/WaiMLX/AnimaText.swift, `Resources/qwen2_merges.txt`); the special tokens
   `<|im_start|>` = 151644, `<|im_end|>` = 151645 must be emitted as single ids.
 
-## What already exists in WAI Gen (reuse it)
+## What already exists in MLX-Gen (reuse it)
 
 - `Sources/WaiMLX/Qwen3TextEncoder.swift`: generic Qwen3 (reads sizes from the weights). Needs: a key **prefix**
   parameter (`text_encoders.qwen3_4b.transformer.model.`) that keeps only those keys (don't materialise the DiT/VAE
@@ -75,7 +75,7 @@ Facts from ComfyUI's `_forward` you must match:
    `model.model.diffusion_model(x, timesteps, context, num_tokens)` directly, and also note what `model.model.apply_model`
    returns); `vae.decode` of the noise latent's first 64×64 crop. Log shapes, dtypes and min/max/mean of each.
 1. **Text encoder.** Prefix + layer -2 options on `Qwen3TextEncoder`; chat template + special tokens. CLI check
-   (`waigen-cli --zimage-check ref.safetensors`) prints token ids equality and max abs diff of the conditioning.
+   (`mlxgen-cli --zimage-check ref.safetensors`) prints token ids equality and max abs diff of the conditioning.
    Target: identical ids, max abs diff small for bf16 (relative < 1e-2).
 2. **DiT** in `Sources/WaiMLX/ZImageDiT.swift`: embedders, 3D RoPE (axes 32/48/48, theta 256, complex-pair rotation as
    in the reference), noise_refiner (with modulation), context_refiner (without), 30 main layers, final layer,
@@ -85,16 +85,16 @@ Facts from ComfyUI's `_forward` you must match:
    euler / euler_a, scheduler simple, seed, shift 3). **CFG 1 = only the cond pass** (no uncond batch). If cfg > 1, the
    negative is the empty prompt encoded the same way (ComfyUI uses ConditioningZeroOut on the negative: zeros; do that).
    Load the AIO file once and split by prefix.
-5. **CLI**: `waigen-cli --zimage <aio.safetensors> -p "..." -W 832 -H 1216 --steps 9 --cfg 1 --sampler euler_ancestral
+5. **CLI**: `mlxgen-cli --zimage <aio.safetensors> -p "..." -W 832 -H 1216 --steps 9 --cfg 1 --sampler euler_ancestral
    --seed 42 -o out.png`, printing encode / sample / decode times like the other engines. Test at 1024² and 832×1216.
    Images should look clean, anime style, not noisy / not grey. Time it (`--repeat 2`, second run is warm).
 6. **Speed**: `compile` the DiT step (as WaiSDXL/WaiAnima do), keep weights bf16, check memory (`MLX.GPU` peak).
    Optional: beta scheduler (ComfyUI `beta_scheduler`, alpha = beta = 0.6) if euler_a + simple looks worse than
    ComfyUI's euler_a + beta. Write before/after numbers in the log.
 7. **App**: `EngineKind.zimage`, preset `z-image-anime-turbo` ("Z-Image Anime (Turbo)") in
-   Sources/WAIGen/Core/ModelCatalog.swift: checkpoint `checkpoints/z-image-anime-aio-bf16.safetensors`, 832×1216,
+   Sources/MLXGen/Core/ModelCatalog.swift: checkpoint `checkpoints/z-image-anime-aio-bf16.safetensors`, 832×1216,
    9 steps, CFG 1, Euler a, scheduler simple, no hi-res, no negative needed, no LoRAs for now. Wire it in
-   Sources/WAIGen/Engine/GenerationService.swift like the Anima engine. Unsupported controls (LoRAs, hi-res, face
+   Sources/MLXGen/Engine/GenerationService.swift like the Anima engine. Unsupported controls (LoRAs, hi-res, face
    repair, step cache) are disabled for this preset. `scripts/make-app.sh` must build; launch only the built copy if you
    need to look (never install it, never touch ~/Applications).
 8. **Regression**: WAI v16, WAI-ANIMA and NoobAI-XL 1.1 images (same seed, CLI) must be bit-identical to a `main` build.
@@ -138,7 +138,7 @@ Facts from ComfyUI's `_forward` you must match:
     return_dict=True)` gives `{"cond", "pooled_output", "attention_mask"}`.
 - **Steps 1-2 (text encoder, DiT; Claude finished step 2, 2026-11-24).** `scripts/zimage_reference.py` now also saves
   the input noise (`noise`, seed 42) and an 832×1216 case (`noise_832x1216`, `dit_out_832x1216_s0.5`: 3952 image tokens,
-  padded to 3968). `waigen-cli --zimage <aio> --zimage-check ref.safetensors -p "<prompt>"` checks both, M5 Max, bf16:
+  padded to 3968). `mlxgen-cli --zimage <aio> --zimage-check ref.safetensors -p "<prompt>"` checks both, M5 Max, bf16:
   - Text encoder (OpenCode's `ZImageTextEncoder`, `Qwen3TextEncoder(keyPrefix:)` + `outputLayerIndex`): token ids
     identical (31); conditioning cosine per token min 0.99967 / mean 0.99992, mean abs error 1.8 % of mean abs
     (max abs diff 173 on the 13677 outlier channel: bf16 rounding through 35 layers). Fix: the encoder returns
@@ -175,6 +175,6 @@ Facts from ComfyUI's `_forward` you must match:
   latent→RGB factors), so hi-res fix, gallery Upscale and face repair work; GenerationService loads/caches it like the
   others. Step cache, Fast mode and Faster hi-res guidance are hidden and off for it (`EngineKind.supportsStepCache`);
   LoRAs are marked as not supported and skipped. Setup window: Get It → Civitai 2259646.
-  Tested in an isolated app copy through the generator-sharing path (`waigen-cli --remote`): 832×1216 base 20.1 s
+  Tested in an isolated app copy through the generator-sharing path (`mlxgen-cli --remote`): 832×1216 base 20.1 s
   including the model load, 9 live previews; hi-res 1.5× + face repair 1248×1824 in 53.4 s (face repair 4.7 s); and
   Generate from the app's menu with the preset. Images clean.

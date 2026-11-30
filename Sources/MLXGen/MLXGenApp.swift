@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 @main
-struct WAIGenApp: App {
+struct MLXGenApp: App {
     @State private var model = AppModel()
     @AppStorage("showPromptPanel") private var showPrompt = true
     @AppStorage("showGallery") private var showGallery = true
@@ -13,7 +13,7 @@ struct WAIGenApp: App {
     }
 
     var body: some Scene {
-        Window("WAI Gen", id: "main") {
+        Window("MLX-Gen", id: "main") {
             ContentView()
                 .environment(model)
                 .frame(minWidth: 1080, minHeight: 700)
@@ -114,7 +114,7 @@ struct WAIGenApp: App {
         .defaultPosition(.center)
         .commandsRemoved()
 
-        Window("Welcome to WAI Gen", id: SetupView.windowID) {
+        Window("Welcome to MLX-Gen", id: SetupView.windowID) {
             SetupView()
                 .environment(model)
         }
@@ -155,7 +155,7 @@ struct ContentView: View {
             InspectorView()
                 .inspectorColumnWidth(min: 260, ideal: 300, max: 400)
         }
-        .navigationTitle("WAI Gen")
+        .navigationTitle("MLX-Gen")
         .navigationSubtitle(model.preset.name)
         .background(WindowTracker { model.mainWindow = $0 })
         .toolbar {
@@ -164,7 +164,7 @@ struct ContentView: View {
                     Button { openWindow(id: SoftwareUpdateView.windowID) } label: {
                         Label("Update to \(update.version)", systemImage: "arrow.down.circle")
                     }
-                    .help("WAI Gen \(update.version) is available: see what's new and install it")
+                    .help("MLX-Gen \(update.version) is available: see what's new and install it")
                 }
                 if model.queueCount > 0 {
                     Menu {

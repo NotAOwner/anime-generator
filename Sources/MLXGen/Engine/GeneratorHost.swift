@@ -70,7 +70,7 @@ final class GeneratorHost: RemoteJobHandler, @unchecked Sendable {
         var upscale: UpscaleRequest? = nil
         var sourceFile: URL? = nil
         if let u = r.upscale {
-            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("waigen-remote-\(id.uuidString).img")
+            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("mlxgen-remote-\(id.uuidString).img")
             try u.source.write(to: tmp)
             sourceFile = tmp
             upscale = UpscaleRequest(source: tmp, width: u.width, height: u.height, detailPass: u.detailPass)

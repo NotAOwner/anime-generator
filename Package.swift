@@ -1,17 +1,17 @@
 // swift-tools-version: 5.10
-// WAI Gen — native macOS image generator for the WAI models (no Electron, no ComfyUI).
+// MLX-Gen — native macOS image generator for the WAI model family (no Electron, no ComfyUI).
 
 import Foundation
 import PackageDescription
 
 let package = Package(
-    name: "wai-gen",
+    name: "mlx-gen",
     platforms: [.macOS(.v14)],
     products: [
         .library(name: "WaiMLX", targets: ["WaiMLX"]),
         .library(name: "WaiRemote", targets: ["WaiRemote"]),
-        .executable(name: "waigen-cli", targets: ["waigen-cli"]),
-        .executable(name: "WAIGen", targets: ["WAIGen"]),
+        .executable(name: "mlxgen-cli", targets: ["mlxgen-cli"]),
+        .executable(name: "MLXGen", targets: ["MLXGen"]),
     ],
     dependencies: [
         .package(url: "https://github.com/ml-explore/mlx-swift", .upToNextMinor(from: "0.33.0")),
@@ -30,7 +30,7 @@ let package = Package(
         ),
         // Generating on another Mac: WebSocket protocol, server, client, Bonjour discovery (Network.framework).
         .target(name: "WaiRemote"),
-        .executableTarget(name: "waigen-cli", dependencies: ["WaiMLX", "WaiRemote"]),
-        .executableTarget(name: "WAIGen", dependencies: ["WaiMLX", "WaiRemote"]),
+        .executableTarget(name: "mlxgen-cli", dependencies: ["WaiMLX", "WaiRemote"]),
+        .executableTarget(name: "MLXGen", dependencies: ["WaiMLX", "WaiRemote"]),
     ]
 )

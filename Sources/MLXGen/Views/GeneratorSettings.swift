@@ -45,7 +45,7 @@ struct GeneratorSettingsSections: View {
             } else if model.isRemote {
                 Button("Generate on this Mac again") { model.setGenerator(nil) }
             }
-            Text("The other Mac needs WAI Gen open with “Let other Macs generate on this Mac” on. Images are saved here; "
+            Text("The other Mac needs MLX-Gen open with “Let other Macs generate on this Mac” on. Images are saved here; "
                  + "the models, LoRAs and upscalers are the other Mac's. Macs on the same Wi-Fi appear in the list; over "
                  + "Tailscale type the other Mac's Tailscale name or 100.x address.")
                 .font(.caption).foregroundStyle(.secondary)

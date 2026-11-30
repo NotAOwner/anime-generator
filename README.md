@@ -1,6 +1,6 @@
-<img src="Resources/AppIcon-1024.png" width="128" alt="WAI Gen icon">
+<img src="Resources/AppIcon-1024.png" width="128" alt="MLX-Gen icon">
 
-# WAI Gen
+# MLX-Gen
 
 A native macOS app (SwiftUI) for generating anime images with the **WAI** model family. It runs
 the models itself, entirely in [MLX](https://github.com/ml-explore/mlx-swift): no Python, no ComfyUI server,
@@ -53,11 +53,11 @@ Picking a model applies its recommended settings (steps, CFG, sampler, size, hi-
 - AI prompt: turn a sentence into tags with any OpenAI-compatible local server (MLX-Serve, LM Studio, ...)
 - PNGs carry A1111-style `parameters` text (readable by other tools) plus the full settings as JSON
 - Generate on another Mac: a laptop without the models uses a Mac that has them, on the same Wi-Fi or over Tailscale
-- `waigen-cli` for scripting and benchmarks
+- `mlxgen-cli` for scripting and benchmarks
 
 ## Speed (Apple M5 Max)
 
-| | WAI Gen | Before |
+| | MLX-Gen | Before |
 |---|---|---|
 | WAI v16, 832×1216, 28 steps | **~12 s** (MLX) | 15.6 s ComfyUI, 37.7 s stable-diffusion.cpp |
 | WAI-ANIMA VAE decode, 1024×1344 | **0.27 s** (MLX) | ~45 s (stable-diffusion.cpp Metal) |
@@ -80,20 +80,24 @@ More numbers, including what was tried and dropped: [docs/PERFORMANCE.md](docs/P
 
 ## Install and update
 
-Download `WAI-Gen.zip` from [Releases](https://github.com/ramirobuisan/wai-gen/releases), unzip it and move
-**WAI Gen.app** to Applications (or ~/Applications). The app isn't notarized: the first time, macOS refuses to open
+Download `MLX-Gen.zip` from [Releases](https://github.com/NotAOwner/mlx-gen/releases), unzip it and move
+**MLX-Gen.app** to Applications (or ~/Applications). The app isn't notarized: the first time, macOS refuses to open
 it; go to **System Settings → Privacy & Security** and press **Open Anyway** (once).
 
-The first time it opens, the **Welcome to WAI Gen** window shows what's there and what's missing: whether the app is
+MLX-Gen was called WAI Gen up to 0.6.1: the bundle id, the Application Support folder and the pictures folder of an
+older copy are kept, so its settings, downloads and gallery carry over, and it updates itself to this version (the
+release also carries a `WAI-Gen.zip` for that).
+
+The first time it opens, the **Welcome to MLX-Gen** window shows what's there and what's missing: whether the app is
 in Applications (a **Move to Applications** button puts it there, which updates need), the models folder, each model's
 files, the upscaler and the face detector, with a **Get It** button to each missing file's download page. Open it
-again from **WAI Gen → Setup…**.
+again from **MLX-Gen → Setup…**.
 
 After that it updates itself from this repository's releases. With automatic checks on (the default) it looks once
 a day; when there's a new version the **Software Update** window opens with what's new, **Later** and **Install and
-Relaunch** (also **WAI Gen → Check for Updates…** and the **Update to x.y.z** button in the toolbar). The channel
+Relaunch** (also **MLX-Gen → Check for Updates…** and the **Update to x.y.z** button in the toolbar). The channel
 is in **Settings → Updates**: **Stable** follows releases, **Beta** also takes pre-releases. Installing downloads the
-release's `WAI-Gen.zip`, checks its size and SHA-256 against GitHub's, that it is WAI Gen at that version and that
+release's `MLX-Gen.zip`, checks its size and SHA-256 against GitHub's, that it is MLX-Gen at that version and that
 its signature is intact, swaps it in place and reopens the app. Models, images and settings live outside the app
 and stay. It waits for queued images (and other Macs' jobs) to finish first. When your copy is signed with your own
 certificate (`SIGN_ID="<certificate>" scripts/make-app.sh`), updates are signed with it too, so macOS keeps its
@@ -108,7 +112,7 @@ pre-release). It builds, zips, tags `v<version>` and creates the GitHub release 
 Requirements: Apple silicon, macOS 14+, Xcode 16+.
 
 ```bash
-scripts/make-app.sh --install   # Release build -> ~/Applications/WAI Gen.app
+scripts/make-app.sh --install   # Release build -> ~/Applications/MLX-Gen.app
 swift scripts/make-icon.swift   # only to redraw the app icon (Resources/AppIcon.icns)
 ```
 
@@ -136,14 +140,15 @@ Point **Settings → Models** at a folder with the ComfyUI layout (`~/ComfyUI-Sh
 Character data, thumbnails and the tag list are downloaded on first start from Character Select SAA's
 data (or copied from an existing SAA install). The style list (2.3 MB) is downloaded the first time you open
 Styles, and each style's sample (about 55 KB) the first time it's shown; they're kept in
-`~/Library/Application Support/WAI Gen/data/styles` (delete that folder to free the space).
+`~/Library/Application Support/MLX-Gen/data/styles` (or `WAI Gen` for a copy from before the rename; delete that
+folder to free the space).
 
 ## Generating on another Mac
 
-WAI Gen on a laptop can use another Mac's GPU and models, e.g. a MacBook Air generating on a MacBook Pro:
+MLX-Gen on a laptop can use another Mac's GPU and models, e.g. a MacBook Air generating on a MacBook Pro:
 
 1. On the Mac with the models: **Settings → Share this Mac → Let other Macs generate on this Mac**. It shows a
-   pairing code and its addresses (Wi-Fi and Tailscale, port 47860). Keep WAI Gen open there.
+   pairing code and its addresses (Wi-Fi and Tailscale, port 47860). Keep MLX-Gen open there.
 2. On the laptop: **Settings → Generator → Generate on**: pick that Mac (found automatically on the same network)
    or "Another address" and type its Tailscale name (`macbook-pro.your-tailnet.ts.net`) or 100.x address; enter
    the pairing code and press "Use this Mac".
@@ -151,15 +156,15 @@ WAI Gen on a laptop can use another Mac's GPU and models, e.g. a MacBook Air gen
 The laptop then shows the other Mac's models, LoRAs and upscalers, the live preview streams back, and the images
 are saved in the laptop's gallery with their settings. The laptop needs no model files (and doesn't load any).
 
-If the laptop says "Network is down" or "No route to host", macOS is blocking WAI Gen from the local network: allow
+If the laptop says "Network is down" or "No route to host", macOS is blocking MLX-Gen from the local network: allow
 it when macOS asks, or turn it on in **System Settings → Privacy & Security → Local Network** (the error has a
-button for it) and reopen WAI Gen. Every new build asks again. The Tailscale address doesn't need that permission.
+button for it) and reopen MLX-Gen. Every new build asks again. The Tailscale address doesn't need that permission.
 
 Protocol: one WebSocket per job (`Sources/WaiRemote`, Network.framework, Bonjour `_waigen._tcp`). The sharing Mac
 accepts only local-network and Tailscale addresses, only after the pairing code (wrong codes are slowed down), and
 only references to files in its own models folder. Over Wi-Fi the traffic isn't encrypted; over Tailscale it is.
 Jobs from other Macs queue with the Mac's own jobs and use the models already loaded; Stop on one Mac only stops
-that Mac's job. `waigen-cli --remote host[:port] --code ABC-123 -p "..."` (or `--remote bonjour:<name>`) is a
+that Mac's job. `mlxgen-cli --remote host[:port] --code ABC-123 -p "..."` (or `--remote bonjour:<name>`) is a
 command-line client.
 
 ## How WAI-ANIMA runs in MLX

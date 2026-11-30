@@ -99,7 +99,7 @@ final class GenerationService: @unchecked Sendable {
         UserDefaults.standard.object(forKey: zimageLowMemoryKey) as? Bool ?? (ProcessInfo.processInfo.physicalMemory < 48 << 30)
     }
 
-    private let queue = DispatchQueue(label: "waigen.engine", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "mlxgen.engine", qos: .userInitiated)
     // everything below is only touched on `queue`
     private var sdxl: [String: WaiSDXL] = [:]
     private var anima: [String: WaiAnima] = [:]

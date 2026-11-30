@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 
 /// The Software Update window: opens by itself when an automatic check finds a new version, and from
-/// WAI Gen → Check for Updates… and the toolbar's "Update to …" button. Shows what's new, downloads, checks and
-/// installs the update, then WAI Gen reopens. The channel and automatic checks are in Settings → Updates.
+/// MLX-Gen → Check for Updates… and the toolbar's "Update to …" button. Shows what's new, downloads, checks and
+/// installs the update, then MLX-Gen reopens. The channel and automatic checks are in Settings → Updates.
 struct SoftwareUpdateView: View {
     static let windowID = "update"
     @Environment(AppModel.self) private var model
@@ -51,11 +51,11 @@ struct SoftwareUpdateView: View {
     private var heading: String {
         switch updater.state {
         case .checking: "Checking for updates…"
-        case .upToDate: "WAI Gen is up to date"
+        case .upToDate: "MLX-Gen is up to date"
         case .failed: release == nil ? "Couldn't check for updates" : "Couldn't install the update"
         case .idle: "Software Update"
         case .available, .downloading, .installing:
-            "WAI Gen \(release?.version ?? "")\(release?.prerelease == true ? " (beta)" : "") is available"
+            "MLX-Gen \(release?.version ?? "")\(release?.prerelease == true ? " (beta)" : "") is available"
         }
     }
 
@@ -70,7 +70,7 @@ struct SoftwareUpdateView: View {
             let last = updater.lastCheck.map { " Last checked \($0.formatted(.relative(presentation: .named)))." } ?? ""
             return "You have version \(current).\(last)"
         case .available, .downloading, .installing:
-            return "You have \(current). The update installs in place and WAI Gen reopens by itself; your models, "
+            return "You have \(current). The update installs in place and MLX-Gen reopens by itself; your models, "
                 + "images and settings stay."
         }
     }

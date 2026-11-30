@@ -5,10 +5,14 @@ enum AppPaths {
     static let modelsKey = "modelsFolder"
     static let outputKey = "outputFolder"
 
+    /// `MLX-Gen`, or the `WAI Gen` folder of a copy from before the rename (its data keeps working).
     static var support: URL {
-        let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("WAI Gen", isDirectory: true)
-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let fm = FileManager.default
+        let current = base.appendingPathComponent("MLX-Gen", isDirectory: true)
+        let legacy = base.appendingPathComponent("WAI Gen", isDirectory: true)
+        let url = !fm.fileExists(atPath: current.path) && fm.fileExists(atPath: legacy.path) ? legacy : current
+        try? fm.createDirectory(at: url, withIntermediateDirectories: true)
         return url
     }
 
@@ -42,8 +46,11 @@ enum AppPaths {
     static var output: URL {
         get {
             if let p = UserDefaults.standard.string(forKey: outputKey) { return URL(fileURLWithPath: p) }
-            return FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("WAI Gen", isDirectory: true)
+            let pictures = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask)[0]
+            // an older copy's pictures folder: keep showing those images
+            let legacy = pictures.appendingPathComponent("WAI Gen", isDirectory: true)
+            if FileManager.default.fileExists(atPath: legacy.path) { return legacy }
+            return pictures.appendingPathComponent("MLX-Gen", isDirectory: true)
         }
         set { UserDefaults.standard.set(newValue.path, forKey: outputKey) }
     }

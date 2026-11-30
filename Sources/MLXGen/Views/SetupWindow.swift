@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Puts WAI Gen in Applications: updates replace the app in place, which needs it there (not in Downloads or a
+/// Puts MLX-Gen in Applications: updates replace the app in place, which needs it there (not in Downloads or a
 /// read-only place macOS runs it from).
 @MainActor
 enum AppInstaller {
@@ -23,21 +23,21 @@ enum AppInstaller {
     static var destination: URL { destinationFolder.appendingPathComponent(bundle.lastPathComponent) }
 
     /// Copies this app into Applications (replacing the copy there, if any), moves this copy to the Trash and
-    /// reopens WAI Gen from Applications.
+    /// reopens MLX-Gen from Applications.
     static func moveToApplications() throws {
         let fm = FileManager.default
         guard !isTranslocated else {
-            throw Updater.UpdateError("macOS is running WAI Gen from a temporary copy. Quit it, drag WAI Gen.app into "
+            throw Updater.UpdateError("macOS is running MLX-Gen from a temporary copy. Quit it, drag MLX-Gen.app into "
                                       + "Applications in Finder and open it from there.")
         }
         let target = destination
         if NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
             .contains(where: { $0.bundleURL?.standardizedFileURL == target.standardizedFileURL }) {
-            throw Updater.UpdateError("The WAI Gen in \(target.deletingLastPathComponent().path) is open. Quit it first.")
+            throw Updater.UpdateError("The MLX-Gen in \(target.deletingLastPathComponent().path) is open. Quit it first.")
         }
         try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         // copy next to the target, then swap it in (a rename on the same volume)
-        let staging = target.deletingLastPathComponent().appendingPathComponent(".WAI Gen install \(UUID().uuidString).app")
+        let staging = target.deletingLastPathComponent().appendingPathComponent(".MLX-Gen install \(UUID().uuidString).app")
         try fm.copyItem(at: bundle, to: staging)
         do {
             if fm.fileExists(atPath: target.path) {
@@ -54,9 +54,9 @@ enum AppInstaller {
     }
 }
 
-/// "Welcome to WAI Gen": where the app is, the models folder, and which models, upscaler and face detector are
+/// "Welcome to MLX-Gen": where the app is, the models folder, and which models, upscaler and face detector are
 /// there, with where to get each missing file. Opens by itself at the first launch when something is missing,
-/// and from WAI Gen → Setup….
+/// and from MLX-Gen → Setup….
 struct SetupView: View {
     static let windowID = "setup"
     static let shownKey = "setupShown"
@@ -102,7 +102,7 @@ struct SetupView: View {
             }
             Divider()
             HStack {
-                Text("Open this again from WAI Gen → Setup…").font(.caption).foregroundStyle(.secondary)
+                Text("Open this again from MLX-Gen → Setup…").font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Check Again") { recheck() }
                 Button("Done") { dismissWindow(id: Self.windowID) }
@@ -112,13 +112,13 @@ struct SetupView: View {
         }
         .frame(width: 640, height: 760)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in recheck() }
-        .confirmationDialog("Replace the WAI Gen in Applications?", isPresented: $confirmReplace) {
+        .confirmationDialog("Replace the MLX-Gen in Applications?", isPresented: $confirmReplace) {
             Button("Replace") { move() }
         } message: {
-            Text("There's already a WAI Gen in \(AppInstaller.destinationFolder.path). This copy replaces it; your "
+            Text("There's already a MLX-Gen in \(AppInstaller.destinationFolder.path). This copy replaces it; your "
                  + "models, images and settings stay.")
         }
-        .alert("Couldn't move WAI Gen", isPresented: Binding(get: { installError != nil },
+        .alert("Couldn't move MLX-Gen", isPresented: Binding(get: { installError != nil },
                                                              set: { if !$0 { installError = nil } })) {
             Button("OK") { installError = nil }
         } message: {
@@ -129,7 +129,7 @@ struct SetupView: View {
     private var header: some View {
         VStack(spacing: 8) {
             Image(nsImage: NSApplication.shared.applicationIconImage).resizable().frame(width: 84, height: 84)
-            Text("Welcome to WAI Gen").font(.system(size: 26, weight: .bold))
+            Text("Welcome to MLX-Gen").font(.system(size: 26, weight: .bold))
             Text("Anime images generated on this Mac, entirely in MLX. Put the models in a folder with ComfyUI's "
                  + "layout and pick the ones you want: each model is optional.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
@@ -143,11 +143,11 @@ struct SetupView: View {
 
     @ViewBuilder private var appRow: some View {
         if AppInstaller.isInApplications {
-            row("app.badge.checkmark", .blue, "WAI Gen is in Applications",
+            row("app.badge.checkmark", .blue, "MLX-Gen is in Applications",
                 "Updates install in place (\(Self.abbreviated(AppInstaller.bundle.deletingLastPathComponent())))",
                 ok: true) { EmptyView() }
         } else {
-            row("app.badge", .blue, "Move WAI Gen to Applications",
+            row("app.badge", .blue, "Move MLX-Gen to Applications",
                 "It's running from \(Self.short(AppInstaller.bundle.deletingLastPathComponent())). In Applications it can "
                     + "update itself.", ok: false) {
                 Button("Move to Applications") {
