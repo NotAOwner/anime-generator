@@ -87,11 +87,17 @@ public final class WaiPony {
 
     // MARK: text, latents
 
-    func condition(_ text: String) -> MLXArray {
+    static let minSequenceLength = 256
+
+    func condition(_ text: String, maxSequenceLength: Int = 768) -> MLXArray {
         if let hit = condCache.first(where: { $0.0 == text }) { return hit.1 }
         // UMT5 reads plain text: turn the A1111 weight syntax into words, as the Z-Image path does
         let plain = PromptAttention.parse(text).map(\.0).joined()
-        let ids = tokenizer.encode(plain, maxLength: 768)
+        // AuraFlow's text context is padded to 256 tokens (diffusers' max_sequence_length); a longer prompt
+        // grows it up to `maxSequenceLength`. Every extra padded token costs attention and matmul time.
+        var ids = tokenizer.encode(plain, maxLength: maxSequenceLength)
+        let real = ids.firstIndex(of: PonyTokenizer.padID) ?? ids.count
+        ids = Array(ids.prefix(max(Self.minSequenceLength, real)))
         let c = textEncoder(ids)
         condCache.append((text, c))
         if condCache.count > 4 { condCache.removeFirst() }
@@ -163,9 +169,9 @@ public final class WaiPony {
             }
         }
         let tEncode = Date()
-        let cond = condition(p.prompt)
+        let cond = condition(p.prompt, maxSequenceLength: p.maxSequenceLength)
         let uncond: MLXArray? = p.cfg > 1
-            ? (p.negativePrompt.isEmpty ? MLXArray.zeros(like: cond) : condition(p.negativePrompt)) : nil
+            ? (p.negativePrompt.isEmpty ? MLXArray.zeros(like: cond) : condition(p.negativePrompt, maxSequenceLength: p.maxSequenceLength)) : nil
         if let uncond { eval(uncond) }
         lastTimings.encode = Date().timeIntervalSince(tEncode)
         let tSample = Date()

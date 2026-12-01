@@ -683,3 +683,14 @@ steps. Batching the cond/uncond branches in one forward was slower (5.18 vs 4.02
 two passes. The step cache at 0.5 skipped 18 of 30 steps (30 s per image) but visibly softened the face, so
 `EngineKind.auraflow` doesn't use it. UMT5 in fp16 produced NaNs in MLX (unscaled 2048-wide dot products overflow);
 float32 is 0.3 s per prompt and exact.
+
+**Round 13b: faster.** (1) The text context was padded to 768 tokens, a number with no source (diffusers' AuraFlow
+default is `max_sequence_length=256`; 768 is probably Pony's minimum resolution). It is now 256, and grows only when
+a prompt is longer (up to 768). Joint-attention length 4,872 → 4,360 tokens: 3.18 → 2.57 s/step, and the picture
+keeps its quality (same seed, CFG 3.5, both clean). (2) Norm + modulation, gated residuals and the SiLU gate run as
+four `MLX.compile` kernels instead of 4-6 each: bit-identical output (max diff 0.0), about 5 % per forward pass
+(1.47 → 1.40 s, interleaved A/B because the machine's GPU clocks drift). Result: 81 s per 30 steps (was 102 s),
+8-bit 90 s. (3) Not worth it: at head dim 256 MLX's fused SDPA runs the same unfused maths as `softmax(QKᵀ)V` (outputs
+identical, same speed; ~20 TFLOPS against ~57 for the plain matmuls, about 30 % of a pass), and chunking the queries
+doesn't help; only a custom flash-attention kernel could, for at most ~10 %. Batching the CFG branches stays slower.
+**CFG note:** at 5.5 the same seed comes out washed out and cyan; 3.5 (diffusers' default) is clean.

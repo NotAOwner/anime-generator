@@ -74,8 +74,8 @@ Picking a model applies its recommended settings (steps, CFG, sampler, size, hi-
 | Face detector (YOLOv8m), warm | **0.011 s** (MLX) | 0.068-0.27 s (stable-diffusion.cpp) |
 | WAI-ANIMA text encoder, first prompt / later prompts | **0.08 s / 0.01 s** (MLX) | 0.33 s / 0.02 s |
 | WAI-ANIMA 1024×1344 → 1536×2016, hi-res + face repair, in the app, Step cache on | **76 s** | 157 s before the step cache, 750 s with stable-diffusion.cpp alone |
-| Pony V7, 1024×1024, 30 steps, CFG 5.5 | **102 s** (3.4 s/step) | |
-| Pony V7, 8-bit (12 GB), 1024×1024, per step | **4.0 s** | |
+| Pony V7, 1024×1024, 30 steps, CFG 5.5 | **81 s** (2.7 s/step) | 102 s before the 256-token text context and fused ops |
+| Pony V7, 8-bit (12 GB), 1024×1024, per step | **3.0 s** | |
 | Pony V7 UMT5 text encoder, per prompt | **0.3 s** | |
 | App size | **22 MB** | 61 MB with stable-diffusion.cpp linked in |
 

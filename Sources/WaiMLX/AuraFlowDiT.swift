@@ -17,6 +17,21 @@ public final class AuraFlowDiT {
     private let posGrid = 96   // positional_encoding is 96 x 96
     private var posCache: [String: MLXArray] = [:]
 
+    /// Fuse the element-wise glue (norm + modulation, gated residuals, SiLU gate) with `MLX.compile`: one kernel
+    /// each instead of four to six. Same maths; off: MLXGEN_COMPILE=0.
+    public var fuse = ProcessInfo.processInfo.environment["MLXGEN_COMPILE"] != "0"
+    private static let fusedNormModulate: ([MLXArray]) -> [MLXArray] = compile { a in
+        [MLXFast.layerNorm(a[0], weight: nil, bias: nil, eps: 1e-5) * (1 + a[2].expandedDimensions(axis: 1))
+            + a[1].expandedDimensions(axis: 1)]
+    }
+    private static let fusedGateNorm: ([MLXArray]) -> [MLXArray] = compile { a in
+        [MLXFast.layerNorm(a[0] + a[1].expandedDimensions(axis: 1) * a[2], weight: nil, bias: nil, eps: 1e-5)]
+    }
+    private static let fusedGateAdd: ([MLXArray]) -> [MLXArray] = compile { a in
+        [a[0] + a[1].expandedDimensions(axis: 1) * a[2]]
+    }
+    private static let fusedSwiGLU: ([MLXArray]) -> [MLXArray] = compile { a in [silu(a[0]) * a[1]] }
+
     public struct Unsupported: LocalizedError {
         public let errorDescription: String?
     }
@@ -107,7 +122,23 @@ public final class AuraFlowDiT {
     }
 
     private func mlp(_ x: MLXArray, _ p: String) -> MLXArray {
-        linear(silu(linear(x, p + "c_fc1")) * linear(x, p + "c_fc2"), p + "c_proj")
+        let a = linear(x, p + "c_fc1"), b = linear(x, p + "c_fc2")
+        return linear(fuse ? Self.fusedSwiGLU([a, b])[0] : silu(a) * b, p + "c_proj")
+    }
+
+    /// layerNorm(x) · (1 + scale) + shift
+    private func normModulate(_ x: MLXArray, _ shift: MLXArray, _ scale: MLXArray) -> MLXArray {
+        fuse ? Self.fusedNormModulate([x, shift, scale])[0] : modulate(layerNorm(x), shift, scale)
+    }
+
+    /// layerNorm(res + gate · y)
+    private func gateNorm(_ res: MLXArray, _ gate: MLXArray, _ y: MLXArray) -> MLXArray {
+        fuse ? Self.fusedGateNorm([res, gate, y])[0] : layerNorm(res + gate.expandedDimensions(axis: 1) * y)
+    }
+
+    /// res + gate · y
+    private func gateAdd(_ res: MLXArray, _ gate: MLXArray, _ y: MLXArray) -> MLXArray {
+        fuse ? Self.fusedGateAdd([res, gate, y])[0] : res + gate.expandedDimensions(axis: 1) * y
     }
 
     // MARK: positions
@@ -157,8 +188,8 @@ public final class AuraFlowDiT {
             let xm = modulation(temb, p + "modX.1", chunks: 6)
             let cm = modulation(temb, p + "modC.1", chunks: 6)
             let xres = x, cres = c
-            let nx = modulate(layerNorm(x), xm[0], xm[1])
-            let nc = modulate(layerNorm(c), cm[0], cm[1])
+            let nx = normModulate(x, xm[0], xm[1])
+            let nc = normModulate(c, cm[0], cm[1])
             let (xq, xk, xv) = qkv(nx, p + "attn.w2")
             let (cq, ck, cv) = qkv(nc, p + "attn.w1")
             let q = concatenated([cq, xq], axis: 2)   // text first, image second
@@ -168,10 +199,10 @@ public final class AuraFlowDiT {
             let lc = c.dim(1)
             let cAttn = linear(o[0..., 0 ..< lc, 0...], p + "attn.w1o")
             let xAttn = linear(o[0..., lc..., 0...], p + "attn.w2o")
-            c = layerNorm(cres + cm[2].expandedDimensions(axis: 1) * cAttn)
-            c = cres + cm[5].expandedDimensions(axis: 1) * mlp(modulate(c, cm[3], cm[4]), p + "mlpC.")
-            x = layerNorm(xres + xm[2].expandedDimensions(axis: 1) * xAttn)
-            x = xres + xm[5].expandedDimensions(axis: 1) * mlp(modulate(x, xm[3], xm[4]), p + "mlpX.")
+            c = gateNorm(cres, cm[2], cAttn)
+            c = gateAdd(cres, cm[5], mlp(modulate(c, cm[3], cm[4]), p + "mlpC."))
+            x = gateNorm(xres, xm[2], xAttn)
+            x = gateAdd(xres, xm[5], mlp(modulate(x, xm[3], xm[4]), p + "mlpX."))
             if i == 0 || i == doubleLayers - 1 { debug?("double\(i)_c", c); debug?("double\(i)_x", x) }
         }
 
@@ -182,10 +213,10 @@ public final class AuraFlowDiT {
                 let p = "single_layers.\(i)."
                 let m = modulation(temb, p + "modCX.1", chunks: 6)
                 let res = cx
-                let nx = modulate(layerNorm(cx), m[0], m[1])
+                let nx = normModulate(cx, m[0], m[1])
                 let (q, k, v) = qkv(nx, p + "attn.w1")
-                cx = layerNorm(res + m[2].expandedDimensions(axis: 1) * linear(attend(q, k, v), p + "attn.w1o"))
-                cx = res + m[5].expandedDimensions(axis: 1) * mlp(modulate(cx, m[3], m[4]), p + "mlp.")
+                cx = gateNorm(res, m[2], linear(attend(q, k, v), p + "attn.w1o"))
+                cx = gateAdd(res, m[5], mlp(modulate(cx, m[3], m[4]), p + "mlp."))
                 if i == 0 || i == singleLayers - 1 { debug?("single\(i)", cx) }
             }
             x = cx[0..., lc..., 0...]
