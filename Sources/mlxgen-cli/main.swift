@@ -120,6 +120,15 @@ let benchAnima = take("--bench-anima")            // WxH: Anima forward time per
 let animaDType: DType = take("--anima-dtype") == "f16" ? .float16 : .bfloat16
 let vaeRoundtrip = take("--vae-roundtrip")        // WAI-ANIMA: encode + decode an image with the VAE
 let esrganTest = take("--esrgan-test")            // upscale an image with --hires-upscaler and time it
+let ponyPath = take("--pony")                    // Pony V7 diffusion model (AuraFlow, native keys)
+let ponyTE = take("--pony-te")                    // its UMT5 text encoder
+let ponyVAE = take("--pony-vae")                  // its SDXL-style VAE
+let ponyCheck = take("--pony-check")              // ref.safetensors: text encoder, DiT and VAE against the diffusers pipeline
+let ponyNoise = take("--pony-noise")              // file.safetensors:key — Pony start noise (parity with diffusers)
+let ponyNoiseOut = take("--pony-noise-out")       // save the seed's start noise for a parity run
+let ponyTokenize = take("--pony-tokenize")        // print the Pony tokenizer's ids for this text
+let ponyMaxSeq = take("--pony-max-seq").flatMap(Int.init) ?? 768
+let ponyQuant = take("--pony-quant").flatMap(Int.init)   // 8 / 6 / 4-bit DiT
 let zimagePath = take("--zimage")                 // Z-Image AIO checkpoint (DiT + Qwen3-4B + Flux VAE)
 let zimageCheck = take("--zimage-check")          // ref.safetensors: check text encoder, DiT and VAE against ComfyUI
 let zimageNoise = take("--zimage-noise")          // file.safetensors:key — Z-Image start noise (parity with ComfyUI)
@@ -381,6 +390,149 @@ if let esrganTest {
         }
         try Image(out).save(url: outputURL(1))
     } catch { fail(error.localizedDescription) }
+    finish(0)
+}
+
+if let ponyTokenize {
+    do {
+        guard let url = WaiPony.tokenizerURL else { fail("the Pony tokenizer is missing") }
+        let t = try PonyTokenizer(url: url)
+        print(t.encode(ponyTokenize, maxLength: ponyMaxSeq))
+    } catch { fail(error.localizedDescription) }
+    finish(0)
+}
+
+if let ponyPath {
+    // ---------------- Pony V7 (AuraFlow)
+    guard let ponyTE, let ponyVAE else { fail("Pony V7 needs --pony, --pony-te and --pony-vae") }
+    let tp = Date()
+    let pony: WaiPony
+    do {
+        pony = try WaiPony(diffusionModel: URL(fileURLWithPath: ponyPath),
+                           textEncoder: URL(fileURLWithPath: ponyTE), vae: URL(fileURLWithPath: ponyVAE),
+                           ditBits: ponyQuant)
+    } catch { fail(error.localizedDescription) }
+    print(String(format: "Pony V7 loaded in %.1fs: DiT %d+%d blocks, UMT5 %d layers (hidden %d), weights %.2f GB",
+                 Date().timeIntervalSince(tp), pony.dit.doubleLayers, pony.dit.singleLayers,
+                 pony.textEncoder.layers, pony.textEncoder.hidden, Double(Memory.activeMemory) / 1e9))
+    guard !prompt.isEmpty else { fail("-p is required") }
+
+    if let checkPath = ponyCheck {
+        do {
+            let ref = try loadArrays(url: URL(fileURLWithPath: checkPath))
+            guard let refTokens = ref["tokens"], let refCond = ref["cond"] else { fail("\(checkPath): no tokens / cond") }
+            let refIds = refTokens.asArray(Int64.self).map { Int32($0) }
+            let ids = pony.tokenizer.encode(prompt, maxLength: ponyMaxSeq)
+            let prefix = Array(ids.prefix(refIds.count))
+            print(prefix == refIds ? "token ids: identical (\(refIds.count))"
+                                   : "token ids: DIFFER\n  ours: \(prefix)\n  ref:  \(refIds)")
+            let t0 = Date()
+            let ours = pony.textEncoder(ids)
+            eval(ours)
+            let r = refCond.asType(.float32).reshaped(ours.shape), o = ours.asType(.float32)
+            print(String(format: "cond (%.2fs): ", Date().timeIntervalSince(t0)) + similarity(o, r))
+            if let rf = ref["cond_f32"] {
+                print("  cond f32: " + similarity(o, rf.asType(.float32).reshaped(ours.shape)))
+            }
+            let dbg = pony.textEncoder.debugStates(ids, stop: [0, 1, 11, 23])
+            for (k, key) in [(-1, "embed"), (0, "layer0"), (1, "layer1"), (11, "layer11"), (23, "layer23")] {
+                if let expected = ref[key], let got = dbg[k] {
+                    print("  \(key): " + similarity(got.asType(.float32).reshaped(expected.shape), expected.asType(.float32)))
+                }
+                if let expected = ref[key + "_f32"], let got = dbg[k] {
+                    print("  \(key) f32: " + similarity(got.asType(.float32).reshaped(expected.shape), expected.asType(.float32)))
+                }
+            }
+            if let noise = ref["noise"], let tRef = ref["timestep"] {
+                let t = tRef.asType(.float32)
+                let t1 = Date()
+                let out = pony.dit(noise, timesteps: t, context: refCond)
+                eval(out)
+                if let expected = ref["dit_out"] {
+                    print(String(format: "DiT σ%@ (%.2fs): ", "0.5", Date().timeIntervalSince(t1))
+                          + similarity(out.reshaped(4, -1), expected.reshaped(4, -1)))
+                }
+                let dbg = pony.dit.debugStates(noise, timesteps: t, context: refCond)
+                for key in ["patch", "temb", "double0_c", "double0_x", "double3_c", "double3_x", "single0", "single31", "norm_out", "proj_out", "final"] {
+                    if let expected = ref[key], let got = dbg[key], got.count == expected.count {
+                        print("  \(key): " + similarity(got.asType(.float32).reshaped(expected.shape), expected.asType(.float32)))
+                    }
+                    if let expected = ref[key + "_f32"], let got = dbg[key], got.count == expected.count {
+                        print("  \(key) f32: " + similarity(got.asType(.float32).reshaped(expected.shape), expected.asType(.float32)))
+                    }
+                }
+            }
+            if let expected = ref["vae_decoded_f32"] ?? ref["vae_decoded"], let z = ref["vae_latent"] {
+                let t2 = Date()
+                let img = pony.decodeRaw(z)
+                eval(img)
+                print(String(format: "VAE decode (%.2fs): ", Date().timeIntervalSince(t2))
+                      + similarity(img.reshaped(3, -1), expected.reshaped(3, -1)))
+            }
+        } catch { fail(error.localizedDescription) }
+        finish(0)
+    }
+
+    var startNoise: MLXArray? = nil
+    if let spec = ponyNoise {
+        let parts = spec.split(separator: ":", maxSplits: 1).map(String.init)
+        guard parts.count == 2, let arrays = try? loadArrays(url: URL(fileURLWithPath: parts[0])), let n = arrays[parts[1]]
+        else { fail("--pony-noise file.safetensors:key") }
+        startNoise = n
+    }
+    for run in 1 ... repeats {
+        var p = PonyParameters(prompt: prompt)
+        p.negativePrompt = negative
+        if let width { p.width = width }
+        if let height { p.height = height }
+        if let steps { p.steps = steps }
+        if let cfg { p.cfg = cfg }
+        p.maxSequenceLength = ponyMaxSeq
+        p.stepCache = stepCacheThreshold
+        p.seed = Int64(truncatingIfNeeded: seed &+ UInt64(run - 1))
+        let ts = Date()
+        Memory.peakMemory = 0
+        do {
+            if let ponyNoiseOut, startNoise == nil {
+                let keys = MLXRandom.split(key: MLXRandom.key(UInt64(bitPattern: p.seed)), into: 2)
+                let n = MLXRandom.normal([1, 4, p.height / 8, p.width / 8], key: keys[0])
+                eval(n)
+                try save(arrays: ["noise": n], url: URL(fileURLWithPath: ponyNoiseOut))
+                startNoise = n
+            }
+            let out = try pony.generate(p, noise: startNoise, preview: previewSink()) { i, n in showProgress("sampling", i, n) }
+            FileHandle.standardError.write(Data("\n".utf8))
+            let img = RGBImage(out)
+            var hiresLine = ""
+            if let hires, hires > 1 {
+                let th = Date()
+                let up = try hiresUpscalerPath.map { try upscaleImage(img, model: $0) } ?? img
+                let tu = Date().timeIntervalSince(th)
+                var q = p
+                q.width = Int(Float(p.width) * hires) / 16 * 16
+                q.height = Int(Float(p.height) * hires) / 16 * 16
+                let denoise = hiresDenoise ?? 0.4
+                q.initImage = up.resized(width: q.width, height: q.height).pixels
+                q.strength = denoise
+                q.steps = Int((Float(hiresSteps ?? 12) / max(denoise, 0.05)).rounded(.up))
+                q.seed = p.seed
+                let img2 = hiresSteps == 0 ? up.resized(width: q.width, height: q.height)
+                                           : RGBImage(try pony.generate(q) { i, n in showProgress("hires", i, n) })
+                let h = pony.lastTimings
+                hiresLine = String(format: " | hires %.2fs (upscaler %.2fs, sample %.2fs, decode %.2fs)",
+                                   Date().timeIntervalSince(th), tu, h.sample, h.decode)
+                try Image(img2.array).save(url: outputURL(run))
+            } else {
+                try Image(img.array).save(url: outputURL(run))
+            }
+            let tm = pony.lastTimings
+            print(String(format: "run %d seed %lld | %dx%d, %d steps cfg %.1f | encode %.2fs sample %.2fs (%.3f s/step) "
+                         + "decode %.2fs%@ | skipped %d | total %.2fs | peak %.2f GB -> %@", run, p.seed, img.width, img.height,
+                         p.steps, p.cfg, tm.encode, tm.sample, tm.sample / Double(max(p.steps, 1)), tm.decode, hiresLine,
+                         pony.lastSkippedSteps, Date().timeIntervalSince(ts), Double(Memory.peakMemory) / 1e9,
+                         outputURL(run).lastPathComponent))
+        } catch { fail(error.localizedDescription) }
+    }
     finish(0)
 }
 

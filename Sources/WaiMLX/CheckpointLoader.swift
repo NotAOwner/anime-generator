@@ -89,6 +89,8 @@ func clipRemap(key: String, value: MLXArray) -> [(String, MLXArray)] {
 }
 
 let vaeRules: [(String) -> String?] = [
+    // LDM's root `norm_out` is diffusers' `conv_norm_out`; leave a key that already says conv_norm_out alone
+    { key in key.contains("conv_norm_out") ? nil : key.replacingOccurrences(of: "norm_out", with: "conv_norm_out") },
     keyReplace("downsamplers.0.conv", "downsample"),
     keyReplace("upsamplers.0.conv", "upsample"),
     keyReplace("to_k", "key_proj"),
@@ -271,12 +273,13 @@ private func apply(_ weights: [(String, MLXArray)], to model: Module) throws {
 
 /// An SD-layout (ldm) VAE stored under `prefix` in `all` -> Autoencoder, in bfloat16 (SDXL's `first_stage_model.`,
 /// Z-Image's Flux VAE under `vae.`).
-func loadLDMVAE(_ all: [String: MLXArray], prefix: String, configuration: AutoencoderConfiguration) throws -> Autoencoder {
+func loadLDMVAE(_ all: [String: MLXArray], prefix: String, configuration: AutoencoderConfiguration, dtype: DType = .bfloat16) throws -> Autoencoder {
     var vaeWeights = [(String, MLXArray)]()
     for (k, v) in all where k.hasPrefix(prefix) {
         var key = String(k.dropFirst(prefix.count))
-        var value = v.asType(.bfloat16)
+        var value = v.asType(dtype)
         for (ldm, dif) in vaeLdmToDiffusers where key.contains(ldm) {
+            if ldm == "norm_out", key.contains("conv_norm_out") { continue }   // already a diffusers name
             key = key.replacingOccurrences(of: ldm, with: dif)
         }
         if key.contains("mid_block.attentions.0.") {

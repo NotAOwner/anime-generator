@@ -6,9 +6,11 @@ enum EngineKind: String, Codable {
     case sdxl = "MLX"
     case anima = "MLX (Anima)"
     case zimage = "MLX (Z-Image)"
+    case auraflow = "MLX (AuraFlow)"
 
-    /// The step cache (EasyCache) is built into the WAI v16 and WAI-ANIMA engines; Z-Image Turbo already runs ~9 steps.
-    var supportsStepCache: Bool { self != .zimage }
+    /// The step cache (EasyCache) is built into the WAI v16 and WAI-ANIMA engines; Z-Image Turbo already runs ~9
+    /// steps, and on AuraFlow it skips too much of the 30-step schedule (the image softens).
+    var supportsStepCache: Bool { self == .sdxl || self == .anima }
 
     /// "Faster hi-res guidance": the hi-res pass computes the guidance on every n-th step. WAI v16: every 2nd
     /// (every 3rd saves little more, the step cache already skips many); WAI-ANIMA: every 3rd, which looks the same,
@@ -17,7 +19,7 @@ enum EngineKind: String, Codable {
         switch self {
         case .sdxl: 2
         case .anima: 3
-        case .zimage: 1   // CFG 1: no guidance to reuse
+        case .zimage, .auraflow: 1   // no guidance to reuse (CFG 1 / every step is cheap enough)
         }
     }
 }
@@ -32,6 +34,9 @@ enum Sampler: String, CaseIterable, Codable, Identifiable {
     /// DPM++ 2M the latent changes smoothly, the cache skips far more steps (23-25 of 43 instead of 13) and the
     /// image comes out washed out or grainy (docs/PERFORMANCE.md, round 10), so it only applies to Euler a.
     var supportsStepCache: Bool { self == .eulerA }
+
+    /// AuraFlow's FlowMatchEulerDiscreteScheduler only takes plain Euler; the other names are SDXL's.
+    func available(for engine: EngineKind) -> Bool { engine == .auraflow ? self == .euler : true }
 
     var id: String { rawValue }
     var label: String {
@@ -60,8 +65,9 @@ enum Scheduler: String, CaseIterable, Codable, Identifiable {
     func available(for engine: EngineKind) -> Bool {
         switch self {
         case .beta: engine == .zimage
-        case .karras: engine != .zimage
-        case .normal, .simple: true
+        case .karras: engine != .zimage && engine != .auraflow
+        case .normal: true
+        case .simple: engine != .auraflow
         }
     }
     /// stable-diffusion.cpp: nil = the model's own default (Anima uses its flow schedule)
@@ -132,6 +138,8 @@ struct PresetDefaults: Equatable {
     var prediction: Prediction = .epsilon
     /// CFG Rescale the model card recommends (0 = off). ComfyUI convention, blend fixed at 0.7 in the engine
     var cfgRescale: Double = 0
+    /// Flow models: the scheduler's shift (AuraFlow's scheduler_config says 1.73)
+    var flowShift: Float = 1.73
     /// A distilled few-step model at CFG 1 (Z-Image Turbo, Anima Turbo): Fast mode, the step cache and faster
     /// hi-res guidance don't apply, so they're hidden and off
     var distilled = false
@@ -258,6 +266,21 @@ enum ModelCatalog {
                 qualityPrefix: "masterpiece, best quality, amazing quality, very aesthetic, high resolution, ultra-detailed, absurdres, newest, safe",
                 negative: novaAnimeNegative),
             source: "Civitai 376130 v2940478 (IL v19.0): Euler a, 20-30 steps, CFG 4-6 (Illustrious settings)"),
+        ModelPreset(
+            // Pony V7: AuraFlow (UMT5 + 4 MMDiT + 32 single DiT + SDXL VAE), natural-language prompts; 30+ steps
+            id: "pony-v7", name: "Pony V7", engine: .auraflow, checkpoint: nil,
+            diffusionModel: "diffusion_models/pony-v7-base.safetensors",
+            llm: "text_encoders/umt5_xxl_fp16.safetensors", vae: "vae/pony_v7_vae_fp16.safetensors",
+            characterList: .wai160,
+            defaults: PresetDefaults(
+                width: 1024, height: 1024, steps: 30, cfg: 5.5, sampler: .euler, scheduler: .normal,
+                // hi-res off by default: a 30-step 1024² image already takes ~100 s on an M5 Max
+                hiresEnabled: false, hiresScale: 1.5, hiresSteps: 10, hiresDenoise: 0.35, maxHiresScale: 1.5,
+                qualityPrefix: "score_9, score_8_up, score_7_up, source_anime",
+                negative: "score_6, score_5, score_4, worst quality, low quality, bad anatomy, bad hands, "
+                    + "missing fingers, extra digits, watermark, signature, text",
+                fast: .init(sampler: .euler, scheduler: .normal, steps: 20), flowShift: 1.73),
+            source: "Hugging Face purplesmartai/pony-v7-base (AuraFlow): 30+ steps, CFG 5-8, 1024-1536, Euler, shift 1.73"),
         ModelPreset(
             // the distilled Anima from its makers: WAI-ANIMA's engine, text encoder and VAE, CFG 1 and ~10 steps
             id: "anima-turbo-11", name: "Anima Turbo v1.1", engine: .anima, checkpoint: nil,

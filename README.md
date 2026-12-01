@@ -16,6 +16,7 @@ ComfyUI (character picker, tag autocomplete, hi-res fix, face repair, AI prompt)
 | Nova Anime XL IL v19 | the SDXL engine, with all of WAI v16's speed-ups |
 | Anima Turbo v1.1 | the WAI-ANIMA engine at CFG 1 and 10 steps (one model pass per step) |
 | WAI-ANIMA v1.0 | **MLX**: the Anima diffusion model, Qwen3 text encoder, Qwen-Image VAE, tokenizers and flow sampler ported from stable-diffusion.cpp (same seeds give the same images) |
+| Pony V7 | **MLX**: AuraFlow's 7B MMDiT (4 joint + 32 single blocks), the UMT5 text encoder, SentencePiece tokenizer, SDXL VAE and flow sampler, ported to Swift |
 
 The ESRGAN upscaler and the YOLOv8 face detector run in MLX too.
 
@@ -33,9 +34,12 @@ Picking a model applies its recommended settings (steps, CFG, sampler, size, hi-
 - Danbooru tag autocomplete, `(tag:1.2)` weights, wildcards (`__name__`, nested)
 - Hi-res fix with an ESRGAN upscaler (e.g. RealESRGAN x4plus anime 6B), face repair (ADetailer-style, YOLOv8 face detector)
 - Default negatives include watermark / signature / Patreon tags, which these models otherwise like to draw
-- LoRAs for every engine: LoRA, LoCon, LoKr and LoHa merged into the WAI v16 / NoobAI-XL / WAI-ANIMA models
-  (LyCORIS, trained norm layers included); on Z-Image, LoRA / LoCon added at run time (also in its 8-bit mode). A
-  warning shows when a LoRA was made for another model family
+- LoRAs for the SDXL, Anima and Z-Image engines: LoRA, LoCon, LoKr and LoHa merged into the WAI v16 / NoobAI-XL /
+  WAI-ANIMA models (LyCORIS, trained norm layers included); on Z-Image, LoRA / LoCon added at run time (also in its
+  8-bit mode). A warning shows when a LoRA was made for another model family. Pony V7 LoRAs aren't merged yet
+- Pony V7 (AuraFlow) reads natural-language prompts (tags work too), 30 steps at CFG 5.5; the 8-bit option halves
+  its memory (12 GB instead of 19) with nearly the same image. It uses the WAI v16 character list (5,094 characters
+  with thumbnails): there is no separate Pony character dataset
 - Fast mode: a quicker sampler with fewer steps (~30 % faster, slightly different look)
 - Step cache: skips model calls on steps that barely change the image (EasyCache, ~25-35 % faster, nearly the same
   image; Euler a only)
@@ -70,6 +74,9 @@ Picking a model applies its recommended settings (steps, CFG, sampler, size, hi-
 | Face detector (YOLOv8m), warm | **0.011 s** (MLX) | 0.068-0.27 s (stable-diffusion.cpp) |
 | WAI-ANIMA text encoder, first prompt / later prompts | **0.08 s / 0.01 s** (MLX) | 0.33 s / 0.02 s |
 | WAI-ANIMA 1024×1344 → 1536×2016, hi-res + face repair, in the app, Step cache on | **76 s** | 157 s before the step cache, 750 s with stable-diffusion.cpp alone |
+| Pony V7, 1024×1024, 30 steps, CFG 5.5 | **102 s** (3.4 s/step) | |
+| Pony V7, 8-bit (12 GB), 1024×1024, per step | **4.0 s** | |
+| Pony V7 UMT5 text encoder, per prompt | **0.3 s** | |
 | App size | **22 MB** | 61 MB with stable-diffusion.cpp linked in |
 
 The MLX VAE and upscaler match stable-diffusion.cpp's output (PSNR 53.9 dB and 60.6 dB). They are also
@@ -130,6 +137,7 @@ Point **Settings → Models** at a folder with the ComfyUI layout (`~/ComfyUI-Sh
 | `checkpoints/noobaiXLNAIXL_vPred10Version.safetensors` | [NoobAI-XL V-Pred 1.0 on Civitai](https://civitai.com/models/833294?modelVersionId=1190596) (optional) |
 | `checkpoints/WAI-SHUFFLE-NOOB-v-pred-04.safetensors` | [WAI-SHUFFLE-NOOB on Civitai](https://civitai.com/models/989367?modelVersionId=2444683) (optional) |
 | `checkpoints/NovaAnimeILV190.safetensors` | [Nova Anime XL on Civitai](https://civitai.com/models/376130?modelVersionId=2940478) (optional) |
+| `diffusion_models/pony-v7-base.safetensors`, `text_encoders/umt5_xxl_fp16.safetensors`, `vae/pony_v7_vae_fp16.safetensors` | [Pony V7 on Hugging Face](https://huggingface.co/purplesmartai/pony-v7-base) (optional; 13.7 GB + 2.7 GB + 160 MB, Pony License) |
 | `diffusion_models/anima-turbo-v1.1.safetensors` | [Anima on Civitai](https://civitai.com/models/2458426?modelVersionId=3263843) (optional; uses WAI-ANIMA's text encoder and VAE) |
 | `diffusion_models/waiANIMA_v10Base10.safetensors` | WAI-ANIMA on Civitai |
 | `text_encoders/qwen_3_06b_base.safetensors`, `vae/qwen_image_vae.safetensors` | [Comfy-Org](https://huggingface.co/Comfy-Org) repackaged files |

@@ -665,3 +665,21 @@ own LoRA loading from the same noise (Euler, beta): 30.8 dB (32.2 dB without a L
   stable-diffusion.cpp can run it ("register upscaler weights failed").
 - What remains is mostly the models' own compute. Fewer model calls (Fast mode, Step cache, or both) is the
   remaining lever; they stack, but each changes the picture a little.
+
+## Round 13 (2026-12-01): Pony V7 (AuraFlow)
+
+**What runs.** Pony V7 is AuraFlow: a 4-block MMDiT + 32 single DiT blocks (3072 wide, 12 heads), a 24-layer UMT5
+text encoder (2048 hidden, 32 heads, per-layer relative-position bias, scale 1.0), the SDXL-style 4-channel VAE
+(scale 0.13025) and FlowMatchEulerDiscrete with shift 1.73. The port is in `WaiMLX/AuraFlowDiT`, `UMT5Encoder`,
+`PonyTokenizer` and `WaiPony`; the live preview and the img2img paths reuse the SDXL latent helpers.
+
+**Parity.** Against the diffusers pipeline on the same noise, timestep and UMT5 states (float32): DiT cosine 0.99999
+(31 tensors, every block), UMT5 cosine 0.99996, VAE cosine 0.99999, token ids identical. The last block has no
+LayerNorm before its modulation: adding one dropped the norm_out match to 0.86.
+
+**Speed, 1024×1024, M5 Max.** fp16 DiT + float32 UMT5 + float32 VAE: 3.38 s/step with CFG (two forward passes),
+101 s for 30 steps, 33 GB peak. 8-bit DiT: 3.97 s/step (12.2 GB of weights, 27 GB peak), 4.97-5.35 s/step at 12
+steps. Batching the cond/uncond branches in one forward was slower (5.18 vs 4.02 s/step at 12 steps), so it stays
+two passes. The step cache at 0.5 skipped 18 of 30 steps (30 s per image) but visibly softened the face, so
+`EngineKind.auraflow` doesn't use it. UMT5 in fp16 produced NaNs in MLX (unscaled 2048-wide dot products overflow);
+float32 is 0.3 s per prompt and exact.

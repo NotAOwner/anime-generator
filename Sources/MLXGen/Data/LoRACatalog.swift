@@ -17,6 +17,7 @@ struct LoRAFile: Identifiable, Hashable {
         case .sdxl: return b.contains("sdxl") || b.contains("illustrious") || b.contains("noob") || b.contains("pony")
         case .anima: return b.contains("anima") || b.contains("cosmos")
         case .zimage: return b.contains("zimage") || b.contains("z-image") || b.contains("z_image")
+        case .auraflow: return b.contains("auraflow") || b.contains("pony v7") || b.contains("pony-v7") || b.contains("ponyv7")
         }
     }
 }

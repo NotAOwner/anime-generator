@@ -98,12 +98,19 @@ final class GenerationService: @unchecked Sendable {
     static var zimageLowMemory: Bool {
         UserDefaults.standard.object(forKey: zimageLowMemoryKey) as? Bool ?? (ProcessInfo.processInfo.physicalMemory < 48 << 30)
     }
+    /// Pony V7's 7B DiT in 8 bits: 12 GB of weights instead of 19, about 20 % slower per step. On by default on
+    /// Macs with less than 48 GB (the fp16 model needs ~33 GB peak with the text encoder and VAE).
+    static let ponyLowMemoryKey = "ponyLowMemory"
+    static var ponyLowMemory: Bool {
+        UserDefaults.standard.object(forKey: ponyLowMemoryKey) as? Bool ?? (ProcessInfo.processInfo.physicalMemory < 48 << 30)
+    }
 
     private let queue = DispatchQueue(label: "mlxgen.engine", qos: .userInitiated)
     // everything below is only touched on `queue`
     private var sdxl: [String: WaiSDXL] = [:]
     private var anima: [String: WaiAnima] = [:]
     private var zimage: [String: WaiZImage] = [:]
+    private var pony: [String: WaiPony] = [:]
     private var detector: YOLOFaceDetector?
     private var upscalers: [URL: ModelUpscaler] = [:]
     private var preloadSteps: [(name: String, load: () throws -> Void)] = []
@@ -127,6 +134,7 @@ final class GenerationService: @unchecked Sendable {
             self.preloadSteps.removeAll()
             self.anima.removeAll()
             self.zimage.removeAll()
+            self.pony.removeAll()
             self.detector = nil
             self.upscalers.removeAll()
             self.sdxl.removeAll()
@@ -198,6 +206,7 @@ final class GenerationService: @unchecked Sendable {
         sdxl = sdxl.filter { $0.key == id }
         anima = anima.filter { $0.key == id }
         zimage = zimage.filter { $0.key == id }
+        pony = pony.filter { $0.key == id }
         Memory.clearCache()
     }
 
@@ -236,6 +245,19 @@ final class GenerationService: @unchecked Sendable {
         return e
     }
 
+    private func loadPony(_ p: ModelPreset, _ root: URL) throws -> WaiPony {
+        if let e = pony[p.id] { return e }
+        makeRoom(keeping: p.id)
+        func file(_ rel: String?) -> URL { root.appendingPathComponent(rel ?? "") }
+        let e = try WaiPony(diffusionModel: file(p.diffusionModel), textEncoder: file(p.llm), vae: file(p.vae),
+                            ditBits: Self.ponyLowMemory ? 8 : nil)
+        pony[p.id] = e
+        names[p.id] = p.name
+        Memory.clearCache()
+        reportModels()
+        return e
+    }
+
     /// YOLOv8 face detector in MLX (docs/PERFORMANCE.md round 5)
     private func loadDetector(_ root: URL) throws -> YOLOFaceDetector {
         if let d = detector { return d }
@@ -245,7 +267,7 @@ final class GenerationService: @unchecked Sendable {
     }
 
     private func reportModels(loading: String? = nil) {
-        let loaded = Set(sdxl.keys).union(anima.keys).union(zimage.keys).compactMap { names[$0] }.sorted()
+        let loaded = Set(sdxl.keys).union(anima.keys).union(zimage.keys).union(pony.keys).compactMap { names[$0] }.sorted()
         onModelsChanged?(loaded, loading)
     }
 
@@ -260,6 +282,7 @@ final class GenerationService: @unchecked Sendable {
                 case .sdxl: steps.append((p.name, { _ = try self.loadSDXL(p, root) }))
                 case .anima: steps.append((p.name, { _ = try self.loadAnima(p, root) }))
                 case .zimage: steps.append((p.name, { _ = try self.loadZImage(p, root) }))
+                case .auraflow: steps.append((p.name, { _ = try self.loadPony(p, root) }))
                 }
                 if !sharedAdded {   // right after the first model: what its first image needs
                     sharedAdded = true
@@ -302,6 +325,7 @@ final class GenerationService: @unchecked Sendable {
             self.sdxl.removeAll()
             self.anima.removeAll()
             self.zimage.removeAll()
+            self.pony.removeAll()
             self.detector = nil
             self.upscalers.removeAll()
             Memory.clearCache()
@@ -350,6 +374,12 @@ final class GenerationService: @unchecked Sendable {
                 "Z-Image LoRA: \(report.unmatched.count) unmatched, \(report.unsupported) unsupported modules\n".utf8))
         }
         return engine
+    }
+
+    private func ponyEngine(_ job: GenerationJob, _ progress: (JobProgress) -> Void) throws -> WaiPony {
+        let p = job.preset
+        if pony[p.id] == nil { progress(.loadingModel(p.name)) }
+        return try loadPony(p, job.modelsRoot)
     }
 
     private func modelUpscaler(_ url: URL) throws -> ModelUpscaler {
@@ -452,6 +482,36 @@ final class GenerationService: @unchecked Sendable {
         return p
     }
 
+    private func ponyParameters(_ job: GenerationJob) -> PonyParameters {
+        var p = PonyParameters(prompt: job.positive)
+        p.negativePrompt = job.negative
+        p.width = job.width / 16 * 16
+        p.height = job.height / 16 * 16
+        p.steps = job.steps
+        p.cfg = Float(job.cfg)
+        p.shift = job.preset.defaults.flowShift
+        p.seed = job.seed
+        if job.stepCache, job.preset.allowsStepCache { p.stepCache = Self.stepCacheThreshold }
+        return p
+    }
+
+    /// Pony V7 img2img at `size` (hi-res fix and gallery Upscale).
+    private func ponyRefine(_ engine: WaiPony, _ job: GenerationJob, _ image: RGBImage, width: Int, height: Int,
+                            steps: Int, denoise: Double, progress: @escaping (JobProgress) -> Void) throws -> RGBImage {
+        var p = ponyParameters(job)
+        p.width = width
+        p.height = height
+        p.initImage = image.resized(width: width, height: height).pixels
+        p.strength = Float(denoise)
+        p.steps = Int((Double(steps) / max(denoise, 0.05)).rounded(.up))
+        if isCancelled { throw CancellationError() }
+        progress(.preparingHires)
+        let out = try engine.generate(p, isCancelled: { self.isCancelled }, preview: preview(job, progress)) { i, n in
+            progress(.sampling(step: i, total: n, hires: true))
+        }
+        return RGBImage(out)
+    }
+
     /// Z-Image img2img at `size` (hi-res fix and gallery Upscale), like WAI-ANIMA's.
     private func zimageRefine(_ engine: WaiZImage, _ job: GenerationJob, _ image: RGBImage, width: Int, height: Int,
                               steps: Int, denoise: Double, progress: @escaping (JobProgress) -> Void) throws -> RGBImage {
@@ -541,6 +601,23 @@ final class GenerationService: @unchecked Sendable {
                                          height: Int(Double(job.height) * h.scale / 16) * 16, steps: h.steps,
                                          denoise: h.denoise, progress: progress)
             }
+
+        case .auraflow:
+            let engine = try ponyEngine(job, progress)
+            if isCancelled { throw CancellationError() }
+            progress(.encoding)
+            let base = try engine.generate(ponyParameters(job), isCancelled: { self.isCancelled },
+                                           preview: preview(job, progress)) { i, n in
+                progress(.sampling(step: i, total: n, hires: false))
+            }
+            image = RGBImage(base)
+            if let h = job.hires {
+                progress(.upscaling)
+                if let u = job.hiresUpscaler { image = try modelUpscaler(u).upscale(image) }
+                image = try ponyRefine(engine, job, image, width: Int(Double(job.width) * h.scale / 16) * 16,
+                                       height: Int(Double(job.height) * h.scale / 16) * 16, steps: h.steps,
+                                       denoise: h.denoise, progress: progress)
+            }
         }
 
         let repair = try repairFaces(image, job, progress)
@@ -596,6 +673,14 @@ final class GenerationService: @unchecked Sendable {
             if let u = job.hiresUpscaler { img = try modelUpscaler(u).upscale(img) }
             image = try zimageRefine(engine, job, img, width: up.width / 16 * 16, height: up.height / 16 * 16,
                                      steps: steps, denoise: denoise, progress: progress)
+
+        case .auraflow:
+            let engine = try ponyEngine(job, progress)
+            progress(.upscaling)
+            var img = source
+            if let u = job.hiresUpscaler { img = try modelUpscaler(u).upscale(img) }
+            image = try ponyRefine(engine, job, img, width: up.width / 16 * 16, height: up.height / 16 * 16,
+                                   steps: steps, denoise: denoise, progress: progress)
         }
 
         let repair = try repairFaces(image, job, progress)
@@ -637,6 +722,12 @@ final class GenerationService: @unchecked Sendable {
         case .zimage:
             let engine = try loadZImage(job.preset, job.modelsRoot)   // with the job's LoRAs, set by zimageEngine
             var p = zimageParameters(job)
+            if !fr.prompt.isEmpty { p.prompt = fr.prompt }
+            fixed = try engine.repairFaces(rgb: image.pixels, width: image.width, height: image.height, faces: faces, p,
+                                           settings: settings, isCancelled: { self.isCancelled }, progress: faceProgress)
+        case .auraflow:
+            let engine = try loadPony(job.preset, job.modelsRoot)
+            var p = ponyParameters(job)
             if !fr.prompt.isEmpty { p.prompt = fr.prompt }
             fixed = try engine.repairFaces(rgb: image.pixels, width: image.width, height: image.height, faces: faces, p,
                                            settings: settings, isCancelled: { self.isCancelled }, progress: faceProgress)

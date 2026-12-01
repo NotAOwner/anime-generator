@@ -241,6 +241,7 @@ struct SettingsView: View {
     @AppStorage(GenerationService.keepLoadedKey) private var keepAllLoaded = false
     @AppStorage(GenerationService.preloadKey) private var preloadAtLaunch = true
     @AppStorage(GenerationService.zimageLowMemoryKey) private var zimageLowMemory = GenerationService.zimageLowMemory
+    @AppStorage(GenerationService.ponyLowMemoryKey) private var ponyLowMemory = GenerationService.ponyLowMemory
     @AppStorage(AppModel.idleMinutesKey) private var idleMinutes = 5
 
     var body: some View {
@@ -282,6 +283,10 @@ struct SettingsView: View {
                 Toggle("Z-Image: use less memory (8-bit)", isOn: $zimageLowMemory)
                     .onChange(of: zimageLowMemory) { _, _ in if !model.isBusy { model.unloadModels() } }
                 Text("11 GB instead of 20 GB for Z-Image Anime, about 20 % slower, nearly the same image. Applies the next time it loads.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Pony V7: use less memory (8-bit)", isOn: $ponyLowMemory)
+                    .onChange(of: ponyLowMemory) { _, _ in if !model.isBusy { model.unloadModels() } }
+                Text("12 GB instead of 19 GB for Pony V7, about 20 % slower, nearly the same image. Applies the next time it loads.")
                     .font(.caption).foregroundStyle(.secondary)
                 Picker("Free the memory after", selection: $idleMinutes) {
                     Text("5 minutes idle").tag(5)

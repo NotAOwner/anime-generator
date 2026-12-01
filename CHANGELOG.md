@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Pony V7** (AuraFlow) as a seventh model: put `pony-v7-base.safetensors` (13.7 GB) in `models/diffusion_models`,
+  `umt5_xxl_fp16.safetensors` (2.7 GB) in `models/text_encoders` and `pony_v7_vae_fp16.safetensors` (160 MB) in
+  `models/vae` (Hugging Face `purplesmartai/pony-v7-base`, Pony License; the Setup window's **Get It** buttons link to
+  each). A new MLX engine in Swift: the 7B AuraFlow MMDiT (4 joint + 32 single blocks), the UMT5 text encoder and
+  its SentencePiece tokenizer, the SDXL-style VAE and the FlowMatchEuler schedule (shift 1.73). Natural-language
+  prompts work (tags too): 1024 × 1024, 30 steps, CFG 5.5, Euler. About 3.4 s per step, 102 s per image on an
+  M5 Max. Hi-res is off by default (the base image already takes ~100 s); Pony V7 LoRAs aren't merged yet.
+- **Pony V7: use less memory (8-bit)**: Settings → Memory loads the 7B DiT in 8 bits (12 GB instead of 19, about
+  20 % slower, nearly the same image); on by default on Macs with less than 48 GB. The step cache stays off for
+  Pony: at 0.5 it skipped 18 of 30 steps and softened faces.
+
 ## 0.7.0 (2026-11-30)
 
 - **MLX-Gen**: the app is renamed from WAI Gen, and so is the repository ([NotAOwner/mlx-gen](https://github.com/NotAOwner/mlx-gen)).

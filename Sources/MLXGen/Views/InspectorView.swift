@@ -102,7 +102,9 @@ struct InspectorView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Picker("Sampler", selection: $model.settings.sampler) {
-                    ForEach(Sampler.allCases) { Text($0.label).tag($0) }
+                    ForEach(Sampler.allCases.filter { $0.available(for: preset.engine) || $0 == model.settings.sampler }) {
+                        Text($0.label).tag($0)
+                    }
                 }
                 Picker("Schedule", selection: $model.settings.scheduler) {
                     ForEach(Scheduler.allCases.filter { $0.available(for: preset.engine) || $0 == model.settings.scheduler }) {
@@ -120,6 +122,7 @@ struct InspectorView: View {
                     Text("\(preset.defaults.fast.sampler.label) · \(preset.defaults.fast.scheduler.label) · \(preset.defaults.fast.steps) steps: about 30 % faster, a slightly different look")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                if preset.allowsStepCache {
                 VStack(alignment: .leading, spacing: 2) {
                     Toggle("Step cache", isOn: $model.settings.stepCache)
                     Text("Reuses the model's output on steps where it barely changes: about 25 % faster, nearly the same image")
@@ -129,6 +132,7 @@ struct InspectorView: View {
                         Text("Not used with \(sampler.label)\(model.settings.fastMode ? " (Fast mode)" : ""): it only works with Euler a; with other samplers it skips too much and the image gets grainy")
                             .font(.caption).foregroundStyle(.orange)
                     }
+                }
                 }
                 }
             }
@@ -141,7 +145,7 @@ struct InspectorView: View {
                     SliderRow(title: "Steps", value: Binding(get: { Double(model.settings.hiresSteps) }, set: { model.settings.hiresSteps = Int($0) }),
                               range: 5 ... 40, step: 1, format: "%.0f")
                     SliderRow(title: "Denoise", value: $model.settings.hiresDenoise, range: 0.1 ... 0.8, step: 0.05, format: "%.2f")
-                    if !preset.defaults.distilled {   // CFG 1: no guidance to reuse
+                    if !preset.defaults.distilled, preset.engine.fastHiresGuidanceEvery > 1 {   // guidance can be reused
                     VStack(alignment: .leading, spacing: 2) {
                         Toggle("Faster hi-res guidance", isOn: $model.settings.fastHiresGuidance)
                         Text(preset.engine == .sdxl
@@ -170,6 +174,9 @@ struct InspectorView: View {
             CollapsibleSection(title: "LoRA", isExpanded: $openLoRA) {
                 if preset.engine == .zimage {
                     Text("Z-Image takes LoRAs made for Z-Image (Turbo), in the usual LoRA format; LoHa / LoKr aren't supported yet.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if preset.engine == .auraflow {
+                    Text("Pony V7 LoRAs (AuraFlow) aren't merged yet: the model ignores them.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 ForEach($model.settings.loras) { $sel in
