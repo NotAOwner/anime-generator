@@ -692,5 +692,8 @@ four `MLX.compile` kernels instead of 4-6 each: bit-identical output (max diff 0
 (1.47 → 1.40 s, interleaved A/B because the machine's GPU clocks drift). Result: 81 s per 30 steps (was 102 s),
 8-bit 90 s. (3) Not worth it: at head dim 256 MLX's fused SDPA runs the same unfused maths as `softmax(QKᵀ)V` (outputs
 identical, same speed; ~20 TFLOPS against ~57 for the plain matmuls, about 30 % of a pass), and chunking the queries
-doesn't help; only a custom flash-attention kernel could, for at most ~10 %. Batching the CFG branches stays slower.
+doesn't help; only a custom flash-attention kernel could, for at most ~10 %. Batching the CFG branches stays slower. MLX 0.32.4 does ship a fused (NAX) d=256 full-attention
+kernel, but `use_fallback` sends L > 8 at d=256 to the unfused path. `forceFused: true` crashes on mlx-swift 0.33.0
+(the JIT passes a BV template argument to `attention_nax_dsplit`; fixed on mlx main); with that fix backported it is
+within ±1 % of the unfused path (1745 vs 1749 ms per forward, interleaved), so the heuristic is right here.
 **CFG note:** at 5.5 the same seed comes out washed out and cyan; 3.5 (diffusers' default) is clean.
