@@ -33,9 +33,9 @@ enum AppPaths {
     static var models: URL {
         get {
             if let p = UserDefaults.standard.string(forKey: modelsKey) { return URL(fileURLWithPath: p) }
-            // first existing ComfyUI-style models folder (change it in Settings)
+            // the app's own folder, else the first existing ComfyUI-style models folder (change it in Settings)
             let home = FileManager.default.homeDirectoryForCurrentUser
-            let candidates = ["ComfyUI-Shared/models", "ComfyUI/models", "Documents/ComfyUI/models"].map {
+            let candidates = ["MLX-Gen/models", "ComfyUI-Shared/models", "ComfyUI/models", "Documents/ComfyUI/models"].map {
                 home.appendingPathComponent($0, isDirectory: true)
             }
             return candidates.first { FileManager.default.fileExists(atPath: $0.path) } ?? candidates[0]

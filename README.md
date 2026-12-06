@@ -128,8 +128,8 @@ for the Metal shaders).
 
 ## Models
 
-Point **Settings → Models** at a folder with the ComfyUI layout (`~/ComfyUI-Shared/models` or
-`~/ComfyUI/models` are found automatically):
+Put the models in `~/MLX-Gen/models`, the app's own folder, or point **Settings → Models** at any folder with the
+ComfyUI layout (`~/ComfyUI-Shared/models` or `~/ComfyUI/models` are found automatically):
 
 | File | Where |
 |---|---|
