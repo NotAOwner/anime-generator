@@ -1,11 +1,11 @@
 #!/bin/zsh
-# Build MLX-Gen in Release and package it as build/MLX-Gen.app (ad-hoc signed).
+# Build Anime Generator in Release and package it as build/Anime Generator.app (ad-hoc signed).
 # Usage: scripts/make-app.sh [--install]   (--install copies it to ~/Applications)
 set -euo pipefail
 
 ROOT=${0:A:h:h}
 PRODUCTS="$ROOT/.build-xcode/Build/Products/Release"
-APP="$ROOT/build/MLX-Gen.app"
+APP="$ROOT/build/Anime Generator.app"
 VERSION=${MLXGEN_VERSION:-$(cat "$ROOT/VERSION")}
 
 cd "$ROOT"
@@ -31,8 +31,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>MLX-Gen</string>
-    <key>CFBundleDisplayName</key><string>MLX-Gen</string>
+    <key>CFBundleName</key><string>Anime Generator</string>
+    <key>CFBundleDisplayName</key><string>Anime Generator</string>
     <key>CFBundleIdentifier</key><string>local.waigen.app</string>
     <key>CFBundleExecutable</key><string>MLXGen</string>
     <key>CFBundlePackageType</key><string>APPL</string>
@@ -43,7 +43,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>LSApplicationCategoryType</key><string>public.app-category.graphics-design</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
-    <key>NSLocalNetworkUsageDescription</key><string>MLX-Gen finds other Macs running it on your network to generate images there, and lets them generate on this Mac when you turn that on.</string>
+    <key>NSLocalNetworkUsageDescription</key><string>Anime Generator finds other Macs running it on your network to generate images there, and lets them generate on this Mac when you turn that on.</string>
     <key>NSBonjourServices</key><array><string>_waigen._tcp</string></array>
 </dict>
 </plist>
@@ -56,8 +56,9 @@ echo "Built $APP ($(du -sh "$APP" | cut -f1))"
 
 if [[ "${1:-}" == "--install" ]]; then
     mkdir -p "$HOME/Applications"
-    rm -rf "$HOME/Applications/MLX-Gen.app"
-    rm -rf "$HOME/Applications/WAI Gen.app"   # the name this app had before the rename
+    rm -rf "$HOME/Applications/Anime Generator.app"
+    rm -rf "$HOME/Applications/MLX-Gen.app"   # the previous name
+    rm -rf "$HOME/Applications/WAI Gen.app"   # the name before that
     cp -R "$APP" "$HOME/Applications/"
-    echo "Installed to ~/Applications/MLX-Gen.app"
+    echo "Installed to ~/Applications/Anime Generator.app"
 fi

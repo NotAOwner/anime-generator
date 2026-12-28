@@ -1,4 +1,4 @@
-// Draws MLX-Gen's app icon and writes Resources/AppIcon.icns (plus the 1024 px PNG).
+// Draws Anime Generator's app icon and writes Resources/AppIcon.icns (plus the 1024 px PNG).
 // Usage: swift scripts/make-icon.swift            (run from the repository root)
 import AppKit
 import CoreGraphics

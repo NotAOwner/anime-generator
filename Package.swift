@@ -1,5 +1,5 @@
 // swift-tools-version: 5.10
-// MLX-Gen — native macOS image generator for the WAI model family (no Electron, no ComfyUI).
+// Anime Generator — native macOS image generator for the WAI model family (no Electron, no ComfyUI).
 
 import Foundation
 import PackageDescription

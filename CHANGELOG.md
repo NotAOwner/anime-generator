@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Anime Generator**: the app and repository are renamed from MLX-Gen
+  ([NotAOwner/anime-generator](https://github.com/NotAOwner/anime-generator)). The bundle id, Bonjour service and
+  older app/data folders stay compatible, and releases include `MLX-Gen.zip` and `WAI-Gen.zip` for older copies.
+
 - **Pony V7** (AuraFlow) as a seventh model: put `pony-v7-base.safetensors` (13.7 GB) in `models/diffusion_models`,
   `umt5_xxl_fp16.safetensors` (2.7 GB) in `models/text_encoders` and `pony_v7_vae_fp16.safetensors` (160 MB) in
   `models/vae` (Hugging Face `purplesmartai/pony-v7-base`, Pony License; the Setup window's **Get It** buttons link to

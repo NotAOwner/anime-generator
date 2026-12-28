@@ -1,6 +1,6 @@
 # Performance notes
 
-What makes MLX-Gen fast, what was measured, and what was tried and dropped. All numbers are from one
+What makes Anime Generator fast, what was measured, and what was tried and dropped. All numbers are from one
 Apple M5 Max (128 GB), Release builds, unless noted. "Warm" = models already loaded.
 
 ## Where the time goes (current)

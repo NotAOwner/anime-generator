@@ -13,14 +13,13 @@ struct CharacterSidebar: View {
         List {
             switch store.state {
             case .loading(let message):
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text(message).foregroundStyle(.secondary)
-                }
+                SidebarLoadingRow(message: message)
+                    .listRowSeparator(.hidden)
             case .failed(let message):
-                Label("Couldn't load characters: \(message)", systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.secondary)
-                Button("Try again") { store.load(model.characterList) }
+                SidebarErrorRow(message: "Couldn't load characters: \(message)", retryLabel: "Try again") {
+                    store.load(model.characterList)
+                }
+                .listRowSeparator(.hidden)
             default:
                 EmptyView()
             }
@@ -38,26 +37,33 @@ struct CharacterSidebar: View {
             }
         }
         .listStyle(.sidebar)
-        .safeAreaInset(edge: .bottom) {
+        .scrollContentBackground(.hidden)
+        .background(Theme.surface)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             @Bindable var store = model.characters
-            VStack(alignment: .leading, spacing: 4) {
-                Divider()
-                Picker("Sort", selection: $store.sort) {
-                    ForEach(CharacterStore.Sort.allCases) { Text($0.label).tag($0) }
+            VStack(alignment: .leading, spacing: 0) {
+                Hairline()
+                VStack(spacing: Theme.Space.x2) {
+                    LabeledMenuPicker(title: "Sort", help: "Popularity: the character's number of posts on Danbooru") {
+                        Picker("Sort", selection: $store.sort) {
+                            ForEach(CharacterStore.Sort.allCases) { Text($0.label).tag($0) }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                    }
+                    LabeledMenuPicker(title: "Model", help: "Thumbnails and tags were made with this model") {
+                        Picker("Character list", selection: Binding(
+                            get: { model.characterList }, set: { model.characterList = $0 })) {
+                            ForEach(CharacterListID.allCases) { Text($0.label).tag($0) }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                    }
                 }
-                .pickerStyle(.menu)
-                .padding(.horizontal, 10)
-                .help("Popularity: the character's number of posts on Danbooru")
-                Picker("Character list", selection: Binding(
-                    get: { model.characterList }, set: { model.characterList = $0 })) {
-                    ForEach(CharacterListID.allCases) { Text($0.label).tag($0) }
-                }
-                .pickerStyle(.menu)
-                .padding(.horizontal, 10)
-                .padding(.bottom, 8)
-                .help("Thumbnails and tags were made with this model")
+                .padding(.horizontal, Theme.Space.x6)
+                .padding(.vertical, Theme.Space.x4)
             }
-            .background(.bar)
+            .background(Theme.surface)
         }
     }
 }
@@ -66,46 +72,77 @@ struct CharacterRow: View {
     @Environment(AppModel.self) private var model
     let entry: CharacterEntry
     @State private var thumb: NSImage?
+    @FocusState private var focused: Bool
 
     var body: some View {
         let selected = model.settings.characters.contains(entry.tag)
-        HStack(spacing: 8) {
-            Group {
-                if let thumb {
-                    Image(nsImage: thumb).resizable().scaledToFill()
-                } else {
-                    Rectangle().fill(.quaternary)
-                }
-            }
-            .frame(width: 34, height: 44)
-            .clipShape(RoundedRectangle(cornerRadius: 4))
-            .hoverPreview(thumb, id: "character:" + entry.tag, title: entry.tag, subtitle: entry.localName)
+        let favorite = model.characters.favorites.contains(entry.tag)
 
-            VStack(alignment: .leading, spacing: 1) {
-                Text(entry.tag).lineLimit(1)
-                Group {
-                    if let posts = model.characters.posts(entry) {
-                        Text("\(posts.formatted()) posts · \(entry.localName)")
-                    } else {
-                        Text(entry.localName)
+        Button { model.toggleCharacter(entry.tag) } label: {
+            HStack(spacing: Theme.Space.x4) {
+                ZStack {
+                    Theme.raised
+                    if let thumb {
+                        Image(nsImage: thumb).resizable().scaledToFill()
                     }
                 }
-                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                .frame(width: Theme.Size.sidebarThumbWidth, height: Theme.Size.sidebarThumbHeight)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.xs))
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.Radius.xs)
+                        .strokeBorder(selected ? Theme.accent : Theme.rule, lineWidth: selected ? 1.5 : 1)
+                )
+                .hoverPreview(thumb, id: "character:" + entry.tag, title: entry.tag, subtitle: entry.localName)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(entry.tag)
+                        .font(Theme.Typo.bodyMedium)
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(1)
+                    Group {
+                        if let posts = model.characters.posts(entry) {
+                            Text("\(posts.formatted()) posts, \(entry.localName)")
+                        } else {
+                            Text(entry.localName)
+                        }
+                    }
+                    .font(Theme.Typo.numberCaption)
+                    .foregroundStyle(Theme.inkSecondary)
+                    .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if favorite {
+                    Image(systemName: "star.fill")
+                        .font(Theme.Typo.caption)
+                        .foregroundStyle(Theme.warning)
+                        .accessibilityHidden(true)
+                }
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(Theme.Typo.body)
+                        .foregroundStyle(Theme.accent)
+                        .accessibilityHidden(true)
+                }
             }
-            Spacer(minLength: 0)
-            if model.characters.favorites.contains(entry.tag) {
-                Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow)
-            }
-            if selected {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
-            }
+            .padding(.horizontal, Theme.Space.x2)
+            .padding(.vertical, Theme.Space.x1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                selected ? Theme.accentWash : Color.clear,
+                in: RoundedRectangle(cornerRadius: Theme.Radius.sm)
+            )
+            .contentShape(Rectangle())
         }
-        .contentShape(Rectangle())
-        .onTapGesture { model.toggleCharacter(entry.tag) }
+        .buttonStyle(.plain)
+        .focused($focused)
+        .focusOutline(focused, radius: Theme.Radius.sm)
+        .accessibilityLabel("\(entry.tag), \(entry.localName)")
+        .accessibilityValue(selected ? "In the prompt" : "Not in the prompt")
+        .accessibilityHint(selected ? "Removes the character from the prompt" : "Adds the character to the prompt")
         .task(id: entry.id) { thumb = model.characters.thumbnail(for: entry) }
         .contextMenu {
             Button(selected ? "Remove from prompt" : "Add to prompt") { model.toggleCharacter(entry.tag) }
-            Button(model.characters.favorites.contains(entry.tag) ? "Remove from favorites" : "Add to favorites") {
+            Button(favorite ? "Remove from favorites" : "Add to favorites") {
                 model.characters.toggleFavorite(entry.tag)
             }
             Divider()

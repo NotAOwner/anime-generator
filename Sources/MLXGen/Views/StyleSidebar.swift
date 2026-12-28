@@ -18,14 +18,19 @@ struct LibrarySidebar: View {
         // one search field for both lists (a field declared inside each list doesn't come back after switching)
         .searchable(text: tab == .characters ? $characterQuery : $styleQuery, placement: .sidebar, prompt: searchPrompt)
         .safeAreaInset(edge: .top, spacing: 0) {
-            Picker("Show", selection: $tab) {
-                Text("Characters").tag(Tab.characters)
-                Text("Styles").tag(Tab.styles)
+            VStack(spacing: 0) {
+                Picker("Show", selection: $tab) {
+                    Text("Characters").tag(Tab.characters)
+                    Text("Styles").tag(Tab.styles)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .padding(.horizontal, Theme.Space.x5)
+                .padding(.vertical, Theme.Space.x4)
+                Hairline()
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .background(Theme.surface)
+            .tint(Theme.accent)
         }
     }
 
@@ -46,6 +51,7 @@ struct StyleSidebar: View {
     @Environment(AppModel.self) private var model
     /// the sidebar's search text (LibrarySidebar owns the field)
     let query: String
+    @FocusState private var shuffleFocused: Bool
 
     var body: some View {
         @Bindable var store = model.styles
@@ -57,14 +63,13 @@ struct StyleSidebar: View {
         List {
             switch store.state {
             case .loading, .idle:
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("Loading styles…").foregroundStyle(.secondary)
-                }
+                SidebarLoadingRow(message: "Loading styles…")
+                    .listRowSeparator(.hidden)
             case .failed(let message):
-                Label("Couldn't load styles: \(message)", systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.secondary)
-                Button("Try again") { store.loadIfNeeded() }
+                SidebarErrorRow(message: "Couldn't load styles: \(message)", retryLabel: "Try again") {
+                    store.loadIfNeeded()
+                }
+                .listRowSeparator(.hidden)
             case .ready:
                 if !favorites.isEmpty {
                     Section("Favorites") { rows(favorites) }
@@ -76,41 +81,57 @@ struct StyleSidebar: View {
             }
         }
         .listStyle(.sidebar)
-        .safeAreaInset(edge: .bottom) {
-            VStack(alignment: .leading, spacing: 6) {
-                Divider()
-                Text(model.preset.engine == .anima
-                     ? "Samples made with Illustrious XL. On WAI-ANIMA the artist goes in as @name, as Anima expects, "
-                       + "and may look different."
-                     : "Samples made with Illustrious XL, the base of WAI v16. Click one to add the artist to the prompt.")
-                    .font(.caption2).foregroundStyle(.secondary)
-                    .lineLimit(3)   // not fixedSize: a narrow width while the sidebar lays out would make it very tall
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 10)
-                HStack {
-                    Picker("Sort", selection: $store.sort) {
-                        ForEach(StyleStore.Sort.allCases) { Text($0.label).tag($0) }
-                    }
-                    .pickerStyle(.menu)
-                    .help("Popularity: the artist's number of works on Danbooru")
-                    Button { store.shuffle() } label: { Image(systemName: "shuffle") }
-                        .buttonStyle(.borderless)
+        .scrollContentBackground(.hidden)
+        .background(Theme.surface)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                Hairline()
+                VStack(alignment: .leading, spacing: Theme.Space.x3) {
+                    Text(model.preset.engine == .anima
+                         ? "Samples made with Illustrious XL. On WAI-ANIMA the artist goes in as @name, as Anima expects, "
+                           + "and may look different."
+                         : "Samples made with Illustrious XL, the base of WAI v16. Click one to add the artist to the prompt.")
+                        .font(Theme.Typo.micro)
+                        .foregroundStyle(Theme.inkSecondary)
+                        .lineLimit(3)   // not fixedSize: a narrow width while the sidebar lays out would make it very tall
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: Theme.Space.x4) {
+                        LabeledMenuPicker(title: "Sort", help: "Popularity: the artist's number of works on Danbooru") {
+                            Picker("Sort", selection: $store.sort) {
+                                ForEach(StyleStore.Sort.allCases) { Text($0.label).tag($0) }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                        }
+                        Button { store.shuffle() } label: {
+                            Image(systemName: "shuffle")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(Theme.inkSecondary)
+                                .frame(width: Theme.Size.controlHeight, height: Theme.Size.controlHeight)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .focused($shuffleFocused)
+                        .focusOutline(shuffleFocused, radius: Theme.Radius.sm)
                         .help("Shuffle the styles")
+                        .accessibilityLabel("Shuffle the styles")
+                    }
+                    Link("From ThetaCursed's Style Explorer (MIT)", destination: StyleStore.page)
+                        .font(Theme.Typo.micro)
+                        .foregroundStyle(Theme.accentText)
                 }
-                .padding(.horizontal, 10)
-                Link("From ThetaCursed's Style Explorer (MIT)", destination: StyleStore.page)
-                    .font(.caption2)
-                    .padding(.horizontal, 10)
-                    .padding(.bottom, 8)
+                .padding(.horizontal, Theme.Space.x6)
+                .padding(.top, Theme.Space.x4)
+                .padding(.bottom, Theme.Space.x4)
             }
-            .background(.bar)
+            .background(Theme.surface)
         }
         .onAppear { store.loadIfNeeded() }
     }
 
     @ViewBuilder private func rows(_ list: [StyleEntry]) -> some View {
         ForEach(Array(stride(from: 0, to: list.count, by: 2)), id: \.self) { i in
-            HStack(alignment: .top, spacing: 8) {
+            HStack(alignment: .top, spacing: Theme.Space.x4) {
                 StyleCell(entry: list[i])
                 if i + 1 < list.count {
                     StyleCell(entry: list[i + 1])
@@ -119,7 +140,8 @@ struct StyleSidebar: View {
                 }
             }
             .listRowSeparator(.hidden)
-            .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
+            .listRowInsets(EdgeInsets(top: Theme.Space.x2, leading: Theme.Space.x4,
+                                     bottom: Theme.Space.x2, trailing: Theme.Space.x4))
         }
     }
 }
@@ -128,41 +150,60 @@ struct StyleCell: View {
     @Environment(AppModel.self) private var model
     let entry: StyleEntry
     @State private var image: NSImage?
+    @FocusState private var focused: Bool
 
     var body: some View {
         let selected = model.settings.artists.contains(entry.tag)
         let favorite = model.styles.favorites.contains(entry.tag)
-        VStack(alignment: .leading, spacing: 2) {
-            Rectangle().fill(.quaternary)
-                .aspectRatio(520.0 / 760.0, contentMode: .fit)
-                .overlay {
-                    if let image { Image(nsImage: image).resizable().scaledToFill() }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 6)
-                        .strokeBorder(selected ? Color.accentColor : Color.clear, lineWidth: 3)
-                }
-                .overlay(alignment: .topTrailing) {
-                    if selected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.title3)
-                            .foregroundStyle(.white, Color.accentColor)
-                            .padding(5)
+
+        Button { model.toggleStyle(entry.tag) } label: {
+            VStack(alignment: .leading, spacing: Theme.Space.x2) {
+                Rectangle().fill(Theme.sunken)
+                    .aspectRatio(520.0 / 760.0, contentMode: .fit)
+                    .overlay {
+                        if let image { Image(nsImage: image).resizable().scaledToFill() }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.sm))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: Theme.Radius.sm)
+                            .strokeBorder(selected ? Theme.accent : Theme.rule, lineWidth: selected ? 2.5 : 1)
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if selected {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(Theme.Typo.symbolLarge)
+                                .foregroundStyle(Theme.accentInk, Theme.accent)
+                                .padding(Theme.Space.x2)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .hoverPreview(image, id: "style:" + entry.id, title: entry.tag,
+                                  subtitle: "\(entry.works.formatted()) works on Danbooru")
+                Text(entry.tag)
+                    .font(Theme.Typo.caption)
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                HStack(spacing: Theme.Space.x1) {
+                    Text("\(entry.works.formatted()) works")
+                    if favorite {
+                        Image(systemName: "star.fill")
+                            .foregroundStyle(Theme.warning)
+                            .accessibilityHidden(true)
                     }
                 }
-                .hoverPreview(image, id: "style:" + entry.id, title: entry.tag,
-                              subtitle: "\(entry.works.formatted()) works on Danbooru")
-            Text(entry.tag).font(.caption).lineLimit(1).truncationMode(.middle)
-            HStack(spacing: 3) {
-                Text("\(entry.works.formatted()) works")
-                if favorite { Image(systemName: "star.fill").foregroundStyle(.yellow) }
+                .font(Theme.Typo.microNumber)
+                .foregroundStyle(Theme.inkSecondary)
             }
-            .font(.caption2).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-        .onTapGesture { model.toggleStyle(entry.tag) }
+        .buttonStyle(.plain)
+        .focused($focused)
+        .focusOutline(focused, radius: Theme.Radius.sm)
+        .accessibilityLabel("\(entry.tag), \(entry.works.formatted()) works")
+        .accessibilityValue(selected ? "In the prompt" : "Not in the prompt")
+        .accessibilityHint(selected ? "Removes the artist from the prompt" : "Adds the artist to the prompt")
         .task(id: entry.id) {
             image = model.styles.cachedSample(entry)
             if image == nil { image = await model.styles.sample(entry) }

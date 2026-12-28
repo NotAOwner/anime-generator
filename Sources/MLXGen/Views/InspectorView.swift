@@ -14,258 +14,35 @@ struct InspectorView: View {
                                               (1344, 1024)] + Wallpaper.all.map { ($0.width, $0.height) }
 
     var body: some View {
-        @Bindable var model = model
         let preset = model.preset
         let missing = model.missingModelFiles
 
-        Form {
-            Section {
-                if model.isRemote {
-                    if let info = model.remoteInfo {
-                        Label("Generating on \(info.name)", systemImage: "network")
-                            .foregroundStyle(.blue)
-                            .help("Settings ▸ Generator chooses where images are made")
-                        if !info.loadedModels.isEmpty {
-                            Label("In memory there: \(info.loadedModels.joined(separator: ", "))", systemImage: "memorychip")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    } else {
-                        HStack {
-                            Label(model.remoteStatus ?? "Not connected to \(model.generatorName)", systemImage: "network.slash")
-                                .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-                            Spacer()
-                            Button("Retry") { model.connectGenerator() }
-                        }
-                    }
-                }
-                if let client = model.servingClient {
-                    Label("Generating for \(client)", systemImage: "arrow.down.left.and.arrow.up.right")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                if !missing.isEmpty {
-                    Label(model.isRemote ? "Not available on \(model.generatorName)" : "Model files missing",
-                          systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
-                        .help(missing.joined(separator: "\n"))
-                } else if model.settings.matches(preset) {
-                    Label("Preset applied · \(preset.engine.rawValue)", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                        .help(preset.source)
-                } else {
-                    HStack {
-                        Label("Changed from preset", systemImage: "slider.horizontal.3").foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Reset") { model.resetToPreset() }
-                    }
-                    .help(preset.source)
-                }
-                if model.isRemote {
-                    EmptyView()
-                } else if let loading = model.backgroundLoading {
-                    Label("Loading \(loading) in the background…", systemImage: "arrow.down.circle")
-                        .font(.caption).foregroundStyle(.secondary)
-                } else if !model.loadedModels.isEmpty {
-                    Label("In memory: \(model.loadedModels.joined(separator: ", "))", systemImage: "memorychip")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .help("Model ▸ Unload All Models frees the memory")
-                }
-            }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                statusBlock(preset: preset, missing: missing)
+                    .padding(.top, Theme.Space.x5)
+                    .padding(.bottom, Theme.Space.x5)
 
-            CollapsibleSection(title: "Image", isExpanded: $openImage) {
-                Picker("Size", selection: Binding(
-                    get: { "\(model.settings.width)x\(model.settings.height)" },
-                    set: { v in
-                        let p = v.split(separator: "x").compactMap { Int($0) }
-                        if p.count == 2 { model.settings.width = p[0]; model.settings.height = p[1] }
-                    })) {
-                    // id must be the whole size: 1024×1344 and 1024×1024 share a width
-                    ForEach(Self.sizes.map { "\($0.0)x\($0.1)" }, id: \.self) { key in
-                        let wall = Wallpaper.all.first { "\($0.width)x\($0.height)" == key }
-                        Text(verbatim: key.replacingOccurrences(of: "x", with: " × ") + (wall.map { " · \($0.device)" } ?? ""))
-                            .tag(key)
-                    }
-                    if !Self.sizes.contains(where: { $0 == (model.settings.width, model.settings.height) }) {
-                        Text(verbatim: "\(model.settings.width) × \(model.settings.height)").tag("\(model.settings.width)x\(model.settings.height)")
-                    }
+                InspectorSection(title: "Image", isExpanded: $openImage) {
+                    imageSection(preset: preset)
                 }
-                if let wall = Wallpaper.matching(width: model.settings.width, height: model.settings.height) {
-                    Text("\(wall.device) wallpaper. When it's done, Upscale → \(wall.device) wallpaper makes the \(wall.screenWidth) × \(wall.screenHeight) file.")
-                        .font(.caption).foregroundStyle(.secondary)
+                InspectorSection(title: "Hi-res fix", isExpanded: $openHires) {
+                    hiresSection(preset: preset)
                 }
-                SliderRow(title: "Steps", value: Binding(get: { Double(model.settings.steps) }, set: { model.settings.steps = Int($0) }),
-                          range: 8 ... 60, step: 1, format: "%.0f")
-                SliderRow(title: "CFG", value: $model.settings.cfg, range: 1 ... 12, step: 0.5, format: "%.1f")
-                if preset.defaults.distilled {
-                    Text(model.settings.cfg <= 1
-                         ? "Distilled model: CFG 1 and about \(preset.defaults.steps) steps. The negative prompt isn't used at CFG 1."
-                         : "Distilled model: made for CFG 1; above 1 each step takes twice as long.")
-                        .font(.caption).foregroundStyle(.secondary)
+                InspectorSection(title: "LoRA", isExpanded: $openLoRA) {
+                    loraSection(preset: preset)
                 }
-                Picker("Sampler", selection: $model.settings.sampler) {
-                    ForEach(Sampler.allCases.filter { $0.available(for: preset.engine) || $0 == model.settings.sampler }) {
-                        Text($0.label).tag($0)
-                    }
+                InspectorSection(title: "Face repair", isExpanded: $openFaceRepair) {
+                    faceRepairSection
                 }
-                Picker("Schedule", selection: $model.settings.scheduler) {
-                    ForEach(Scheduler.allCases.filter { $0.available(for: preset.engine) || $0 == model.settings.scheduler }) {
-                        Text($0.label).tag($0)
-                    }
-                }
-                SeedRow(seed: $model.settings.seed)
-                Stepper("Images: \(model.settings.batchCount)", value: $model.settings.batchCount, in: 1 ... 16)
-                Toggle("Live preview", isOn: $model.settings.livePreview)
-                    .help("Shows the image forming at every step. It's computed together with each step, so it doesn't slow generation down.")
-                // distilled few-step models (Z-Image Turbo, Anima Turbo): no Fast mode or step cache
-                if !preset.defaults.distilled {
-                VStack(alignment: .leading, spacing: 2) {
-                    Toggle("Fast mode", isOn: $model.settings.fastMode)
-                    Text("\(preset.defaults.fast.sampler.label) · \(preset.defaults.fast.scheduler.label) · \(preset.defaults.fast.steps) steps: about 30 % faster, a slightly different look")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                if preset.allowsStepCache {
-                VStack(alignment: .leading, spacing: 2) {
-                    Toggle("Step cache", isOn: $model.settings.stepCache)
-                    Text("Reuses the model's output on steps where it barely changes: about 25 % faster, nearly the same image")
-                        .font(.caption).foregroundStyle(.secondary)
-                    let sampler = model.settings.fastMode ? preset.defaults.fast.sampler : model.settings.sampler
-                    if model.settings.stepCache, !sampler.supportsStepCache {
-                        Text("Not used with \(sampler.label)\(model.settings.fastMode ? " (Fast mode)" : ""): it only works with Euler a; with other samplers it skips too much and the image gets grainy")
-                            .font(.caption).foregroundStyle(.orange)
-                    }
-                }
-                }
+                InspectorSection(title: "Prompt", isExpanded: $openPrompt) {
+                    promptSection
                 }
             }
-
-            CollapsibleSection(title: "Hi-res fix", isExpanded: $openHires) {
-                Toggle("Enabled", isOn: $model.settings.hiresEnabled)
-                if model.settings.hiresEnabled {
-                    SliderRow(title: "Scale", value: $model.settings.hiresScale,
-                              range: 1.1 ... preset.defaults.maxHiresScale, step: 0.05, format: "%.2f×")
-                    SliderRow(title: "Steps", value: Binding(get: { Double(model.settings.hiresSteps) }, set: { model.settings.hiresSteps = Int($0) }),
-                              range: 5 ... 40, step: 1, format: "%.0f")
-                    SliderRow(title: "Denoise", value: $model.settings.hiresDenoise, range: 0.1 ... 0.8, step: 0.05, format: "%.2f")
-                    if !preset.defaults.distilled, preset.engine.fastHiresGuidanceEvery > 1 {   // guidance can be reused
-                    VStack(alignment: .leading, spacing: 2) {
-                        Toggle("Faster hi-res guidance", isOn: $model.settings.fastHiresGuidance)
-                        Text(preset.engine == .sdxl
-                             ? "Computes the guidance on every other hi-res step and reuses it in between: about 10 % faster per image, nearly the same image"
-                             : "Computes the guidance on every 3rd hi-res step and reuses it in between: about 10-20 % faster per image, nearly the same image")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    .help("Also used by the gallery's Upscale with detail pass.")
-                    }
-                    Picker("Upscaler", selection: $model.settings.hiresUpscaler) {
-                        Text(preset.engine == .sdxl ? "Built-in (bicubic)" : "Built-in (high-quality resize)").tag("")
-                        ForEach(model.upscalerFiles, id: \.name) { f in
-                            Text("\((f.name as NSString).deletingPathExtension) ×\(f.scale)").tag(f.name)
-                        }
-                        if !model.settings.hiresUpscaler.isEmpty,
-                            !model.upscalerFiles.contains(where: { $0.name == model.settings.hiresUpscaler }) {
-                            Text("\(model.settings.hiresUpscaler) (not found)").tag(model.settings.hiresUpscaler)
-                        }
-                    }
-                    .help("ESRGAN-type models in models/upscale_models. WAI's authors use R-ESRGAN 4x+ Anime6B.")
-                    Text(verbatim: "\(Int(Double(model.settings.width) * model.settings.hiresScale / 8) * 8) × \(Int(Double(model.settings.height) * model.settings.hiresScale / 8) * 8) final")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-
-            CollapsibleSection(title: "LoRA", isExpanded: $openLoRA) {
-                if preset.engine == .zimage {
-                    Text("Z-Image takes LoRAs made for Z-Image (Turbo), in the usual LoRA format; LoHa / LoKr aren't supported yet.")
-                        .font(.caption).foregroundStyle(.secondary)
-                } else if preset.engine == .auraflow {
-                    Text("Pony V7 LoRAs (AuraFlow) aren't merged yet: the model ignores them.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                ForEach($model.settings.loras) { $sel in
-                    let file = model.loraFiles.first { $0.relativePath == sel.relativePath }
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 6) {
-                            if let preview = file?.preview {
-                                LoRAThumbnail(url: preview, title: sel.name, subtitle: file?.baseModel)
-                            }
-                            Toggle(isOn: $sel.enabled) { Text(sel.name).lineLimit(1).truncationMode(.middle) }
-                                .toggleStyle(.checkbox)
-                            Spacer(minLength: 0)
-                            if file == nil {
-                                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
-                                    .help("Not in the loras folder anymore. Remove it to generate.")
-                            } else if let file, file.fits(preset.engine) == false {
-                                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                                    .help("Made for \(file.baseModel ?? "another model"), not \(preset.name). Skipped when generating.")
-                            }
-                            if let tags = file?.triggerTags, !tags.isEmpty {
-                                Button {
-                                    let add = tags.prefix(4).joined(separator: ", ")
-                                    let p = model.settings.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-                                    model.settings.prompt = p.isEmpty ? add : p + (p.hasSuffix(",") ? " " : ", ") + add
-                                } label: { Label("Add Trigger Words", systemImage: "text.badge.plus").labelStyle(.iconOnly) }
-                                    .buttonStyle(.borderless)
-                                    .help("Add trigger words: \(tags.prefix(4).joined(separator: ", "))")
-                            }
-                            Button { model.settings.loras.removeAll { $0.id == sel.id } } label: {
-                                Label("Remove LoRA", systemImage: "minus.circle").labelStyle(.iconOnly)
-                            }
-                            .buttonStyle(.borderless)
-                            .help("Remove")
-                        }
-                        SliderRow(title: "Strength", value: $sel.strength, range: -1 ... 2, step: 0.05, format: "%.2f")
-                    }
-                }
-                Menu("Add LoRA") {
-                    if model.loraFiles.isEmpty {
-                        Text("No LoRAs in \(LoRACatalog.folder.path)")
-                    }
-                    ForEach(model.loraFiles) { f in
-                        Button(f.baseModel.map { "\(f.name)  ·  \($0)" } ?? f.name) { model.addLoRA(f) }
-                            .disabled(model.settings.loras.contains { $0.relativePath == f.relativePath })
-                    }
-                    Divider()
-                    Button("Refresh list") { model.refreshLoRAs() }
-                    Button("Open LoRA folder") { NSWorkspace.shared.open(LoRACatalog.folder) }
-                }
-            }
-
-            CollapsibleSection(title: "Face repair", isExpanded: $openFaceRepair) {
-                Toggle("Enabled", isOn: $model.settings.faceRepair)
-                    .help("Finds faces with a YOLOv8 detector and repaints each one at 1024×1024, like ADetailer")
-                if model.settings.faceRepair {
-                    if !FileManager.default.fileExists(atPath: AppPaths.faceDetector.path) {
-                        Label("Face detector missing", systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                            .help("Expected at \(AppPaths.faceDetector.path)")
-                    }
-                    SliderRow(title: "Strength", value: $model.settings.faceStrength, range: 0.2 ... 0.7, step: 0.05, format: "%.2f")
-                    SliderRow(title: "Detection confidence", value: $model.settings.faceConfidence, range: 0.1 ... 0.9, step: 0.05, format: "%.2f")
-                    TextField("Face prompt", text: $model.settings.facePrompt, prompt: Text("Same as the prompt"), axis: .vertical)
-                        .lineLimit(1 ... 3)
-                        .help("Optional extra tags for the faces, e.g. \"detailed eyes, smile\". Characters and quality tags are added automatically.")
-                }
-            }
-
-            CollapsibleSection(title: "Prompt", isExpanded: $openPrompt) {
-                Toggle("Quality tags", isOn: $model.settings.useQualityPrefix)
-                if model.settings.useQualityPrefix {
-                    TextField("Quality tags", text: $model.settings.qualityPrefix, axis: .vertical)
-                        .font(.caption).lineLimit(1 ... 3)
-                }
-                Toggle("Tag assist", isOn: $model.settings.tagAssist)
-                    .help("Adds the extra tags SAA's dataset lists for some characters")
-                let wildcards = Wildcards.available()
-                if !wildcards.isEmpty {
-                    LabeledContent("Wildcards") {
-                        Text(wildcards.map { "__\($0)__" }.joined(separator: " "))
-                            .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                    }
-                }
-            }
+            .padding(.horizontal, Theme.Space.x8)
+            .padding(.bottom, Theme.Space.x12)
         }
-        .formStyle(.grouped)
-        // the model picker lives in the toolbar strip above the inspector (that strip was empty),
-        // and the settings start right under it
-        .contentMargins(.top, 0, for: .scrollContent)
+        .background(Theme.surface)
         .toolbar {
             ToolbarItem {
                 // a toolbar Picker only shows its arrows; a Menu shows the model's name
@@ -276,12 +53,494 @@ struct InspectorView: View {
                     .pickerStyle(.inline)
                     .labelsHidden()
                 } label: {
-                    Text(preset.name)
+                    Text(preset.name).font(Theme.Typo.bodyMedium)
                 }
                 .menuIndicator(.visible)
                 .fixedSize()
                 .help("Model (⌘1 / ⌘2 / ⌘3)")
+                .accessibilityLabel("Model: \(preset.name)")
             }
+        }
+    }
+
+    // MARK: Status
+
+    @ViewBuilder private func statusBlock(preset: ModelPreset, missing: [String]) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Space.x4) {
+            if model.isRemote {
+                if let info = model.remoteInfo {
+                    statusRow(icon: "network", tint: Theme.accentText, text: "Generating on \(info.name)")
+                        .help("Settings ▸ Generator chooses where images are made")
+                    if !info.loadedModels.isEmpty {
+                        statusRow(icon: "memorychip", tint: Theme.inkTertiary,
+                                  text: "In memory there: \(info.loadedModels.joined(separator: ", "))",
+                                  font: Theme.Typo.caption, color: Theme.inkSecondary)
+                    }
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: Theme.Space.x4) {
+                        statusRow(icon: "network.slash", tint: Theme.warning,
+                                  text: model.remoteStatus ?? "Not connected to \(model.generatorName)")
+                        Spacer(minLength: 8)
+                        Button("Retry") { model.connectGenerator() }
+                            .controlSize(.small)
+                            .accessibilityLabel("Retry connection to \(model.generatorName)")
+                    }
+                }
+            }
+            if let client = model.servingClient {
+                statusRow(icon: "arrow.down.left.and.arrow.up.right", tint: Theme.inkTertiary,
+                          text: "Generating for \(client)", font: Theme.Typo.caption, color: Theme.inkSecondary)
+            }
+            if !missing.isEmpty {
+                statusRow(icon: "exclamationmark.triangle.fill", tint: Theme.warning,
+                          text: model.isRemote ? "Not available on \(model.generatorName)" : "Model files missing")
+                    .help(missing.joined(separator: "\n"))
+            } else if model.settings.matches(preset) {
+                statusRow(icon: "checkmark.circle.fill", tint: Theme.success,
+                          text: "Preset applied, \(preset.engine.rawValue)")
+                    .help(preset.source)
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.x4) {
+                    statusRow(icon: "slider.horizontal.3", tint: Theme.inkSecondary, text: "Changed from preset")
+                    Spacer(minLength: 8)
+                    Button("Reset") { model.resetToPreset() }
+                        .controlSize(.small)
+                        .accessibilityLabel("Reset settings to preset")
+                }
+                .help(preset.source)
+            }
+            if model.isRemote {
+                EmptyView()
+            } else if let loading = model.backgroundLoading {
+                statusRow(icon: "arrow.down.circle", tint: Theme.inkTertiary,
+                          text: "Loading \(loading) in the background…",
+                          font: Theme.Typo.caption, color: Theme.inkSecondary)
+            } else if !model.loadedModels.isEmpty {
+                statusRow(icon: "memorychip", tint: Theme.inkTertiary,
+                          text: "In memory: \(model.loadedModels.joined(separator: ", "))",
+                          font: Theme.Typo.caption, color: Theme.inkSecondary)
+                    .help("Model ▸ Unload All Models frees the memory")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func statusRow(icon: String, tint: Color, text: String,
+                           font: Font = Theme.Typo.body, color: Color = Theme.ink) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.x4) {
+            Image(systemName: icon)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 14)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(font)
+                .foregroundStyle(color)
+                .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.leading)
+        }
+    }
+
+    // MARK: Image
+
+    @ViewBuilder private func imageSection(preset: ModelPreset) -> some View {
+        @Bindable var model = model
+
+        InspectorPicker(
+            title: "Size",
+            selection: Binding(
+                get: { "\(model.settings.width)x\(model.settings.height)" },
+                set: { v in
+                    let p = v.split(separator: "x").compactMap { Int($0) }
+                    if p.count == 2 { model.settings.width = p[0]; model.settings.height = p[1] }
+                }
+            )
+        ) {
+            // id must be the whole size: 1024×1344 and 1024×1024 share a width
+            ForEach(Self.sizes.map { "\($0.0)x\($0.1)" }, id: \.self) { key in
+                let wall = Wallpaper.all.first { "\($0.width)x\($0.height)" == key }
+                Text(verbatim: key.replacingOccurrences(of: "x", with: " × ") + (wall.map { "  (\($0.device))" } ?? ""))
+                    .tag(key)
+            }
+            if !Self.sizes.contains(where: { $0 == (model.settings.width, model.settings.height) }) {
+                Text(verbatim: "\(model.settings.width) × \(model.settings.height)")
+                    .tag("\(model.settings.width)x\(model.settings.height)")
+            }
+        }
+
+        if let wall = Wallpaper.matching(width: model.settings.width, height: model.settings.height) {
+            note("\(wall.device) wallpaper. When it's done, Upscale → \(wall.device) wallpaper makes the \(wall.screenWidth) × \(wall.screenHeight) file.")
+        }
+
+        SliderRow(title: "Steps",
+                  value: Binding(get: { Double(model.settings.steps) }, set: { model.settings.steps = Int($0) }),
+                  range: 8 ... 60, step: 1, format: "%.0f")
+        SliderRow(title: "CFG", value: $model.settings.cfg, range: 1 ... 12, step: 0.5, format: "%.1f")
+
+        if preset.defaults.distilled {
+            note(model.settings.cfg <= 1
+                 ? "Distilled model: CFG 1 and about \(preset.defaults.steps) steps. The negative prompt isn't used at CFG 1."
+                 : "Distilled model: made for CFG 1; above 1 each step takes twice as long.")
+        }
+
+        InspectorPicker(title: "Sampler", selection: $model.settings.sampler) {
+            ForEach(Sampler.allCases.filter { $0.available(for: preset.engine) || $0 == model.settings.sampler }) {
+                Text($0.label).tag($0)
+            }
+        }
+        InspectorPicker(title: "Schedule", selection: $model.settings.scheduler) {
+            ForEach(Scheduler.allCases.filter { $0.available(for: preset.engine) || $0 == model.settings.scheduler }) {
+                Text($0.label).tag($0)
+            }
+        }
+        SeedRow(seed: $model.settings.seed)
+
+        HStack(spacing: Theme.Space.x4) {
+            Text("Images")
+                .font(Theme.Typo.body)
+                .foregroundStyle(Theme.ink)
+            Spacer(minLength: 8)
+            Text("\(model.settings.batchCount)")
+                .font(Theme.Typo.number)
+                .foregroundStyle(Theme.inkSecondary)
+            Stepper("Images: \(model.settings.batchCount)", value: $model.settings.batchCount, in: 1 ... 16)
+                .labelsHidden()
+                .accessibilityLabel("Images per generation")
+                .accessibilityValue("\(model.settings.batchCount)")
+        }
+
+        Toggle(isOn: $model.settings.livePreview) {
+            Text("Live preview").font(Theme.Typo.body).foregroundStyle(Theme.ink)
+        }
+        .toggleStyle(.switch)
+        .controlSize(.small)
+        .help("Shows the image forming at every step. It's computed together with each step, so it doesn't slow generation down.")
+
+        // distilled few-step models (Z-Image Turbo, Anima Turbo): no Fast mode or step cache
+        if !preset.defaults.distilled {
+            VStack(alignment: .leading, spacing: Theme.Space.x2) {
+                Toggle(isOn: $model.settings.fastMode) {
+                    Text("Fast mode").font(Theme.Typo.body).foregroundStyle(Theme.ink)
+                }
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                note("\(preset.defaults.fast.sampler.label), \(preset.defaults.fast.scheduler.label), \(preset.defaults.fast.steps) steps: about 30 % faster, a slightly different look")
+            }
+            if preset.allowsStepCache {
+                VStack(alignment: .leading, spacing: Theme.Space.x2) {
+                    Toggle(isOn: $model.settings.stepCache) {
+                        Text("Step cache").font(Theme.Typo.body).foregroundStyle(Theme.ink)
+                    }
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    note("Reuses the model's output on steps where it barely changes: about 25 % faster, nearly the same image")
+                    let sampler = model.settings.fastMode ? preset.defaults.fast.sampler : model.settings.sampler
+                    if model.settings.stepCache, !sampler.supportsStepCache {
+                        note("Not used with \(sampler.label)\(model.settings.fastMode ? " (Fast mode)" : ""): it only works with Euler a; with other samplers it skips too much and the image gets grainy",
+                             color: Theme.warning)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Hi-res fix
+
+    @ViewBuilder private func hiresSection(preset: ModelPreset) -> some View {
+        @Bindable var model = model
+
+        Toggle(isOn: $model.settings.hiresEnabled) {
+            Text("Enabled").font(Theme.Typo.body).foregroundStyle(Theme.ink)
+        }
+        .toggleStyle(.switch)
+        .controlSize(.small)
+
+        if model.settings.hiresEnabled {
+            SliderRow(title: "Scale", value: $model.settings.hiresScale,
+                      range: 1.1 ... preset.defaults.maxHiresScale, step: 0.05, format: "%.2f×")
+            SliderRow(title: "Steps",
+                      value: Binding(get: { Double(model.settings.hiresSteps) }, set: { model.settings.hiresSteps = Int($0) }),
+                      range: 5 ... 40, step: 1, format: "%.0f")
+            SliderRow(title: "Denoise", value: $model.settings.hiresDenoise, range: 0.1 ... 0.8, step: 0.05, format: "%.2f")
+
+            if !preset.defaults.distilled, preset.engine.fastHiresGuidanceEvery > 1 {   // guidance can be reused
+                VStack(alignment: .leading, spacing: Theme.Space.x2) {
+                    Toggle(isOn: $model.settings.fastHiresGuidance) {
+                        Text("Faster hi-res guidance").font(Theme.Typo.body).foregroundStyle(Theme.ink)
+                    }
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    note(preset.engine == .sdxl
+                         ? "Computes the guidance on every other hi-res step and reuses it in between: about 10 % faster per image, nearly the same image"
+                         : "Computes the guidance on every 3rd hi-res step and reuses it in between: about 10-20 % faster per image, nearly the same image")
+                }
+                .help("Also used by the gallery's Upscale with detail pass.")
+            }
+
+            InspectorPicker(title: "Upscaler", selection: $model.settings.hiresUpscaler) {
+                Text(preset.engine == .sdxl ? "Built-in (bicubic)" : "Built-in (high-quality resize)").tag("")
+                ForEach(model.upscalerFiles, id: \.name) { f in
+                    Text("\((f.name as NSString).deletingPathExtension) ×\(f.scale)").tag(f.name)
+                }
+                if !model.settings.hiresUpscaler.isEmpty,
+                   !model.upscalerFiles.contains(where: { $0.name == model.settings.hiresUpscaler }) {
+                    Text("\(model.settings.hiresUpscaler) (not found)").tag(model.settings.hiresUpscaler)
+                }
+            }
+            .help("ESRGAN-type models in models/upscale_models. WAI's authors use R-ESRGAN 4x+ Anime6B.")
+
+            note("\(Int(Double(model.settings.width) * model.settings.hiresScale / 8) * 8) × \(Int(Double(model.settings.height) * model.settings.hiresScale / 8) * 8) final")
+        }
+    }
+
+    // MARK: LoRA
+
+    @ViewBuilder private func loraSection(preset: ModelPreset) -> some View {
+        @Bindable var model = model
+
+        if preset.engine == .zimage {
+            note("Z-Image takes LoRAs made for Z-Image (Turbo), in the usual LoRA format; LoHa / LoKr aren't supported yet.")
+        } else if preset.engine == .auraflow {
+            note("Pony V7 LoRAs (AuraFlow) aren't merged yet: the model ignores them.")
+        }
+
+        ForEach($model.settings.loras) { $sel in
+            let file = model.loraFiles.first { $0.relativePath == sel.relativePath }
+            VStack(alignment: .leading, spacing: Theme.Space.x3) {
+                HStack(spacing: Theme.Space.x3) {
+                    if let preview = file?.preview {
+                        LoRAThumbnail(url: preview, title: sel.name, subtitle: file?.baseModel)
+                    }
+                    Toggle(isOn: $sel.enabled) {
+                        Text(sel.name).font(Theme.Typo.body).foregroundStyle(Theme.ink)
+                            .lineLimit(1).truncationMode(.middle)
+                    }
+                    .toggleStyle(.checkbox)
+                    .accessibilityLabel("Enable \(sel.name)")
+                    Spacer(minLength: 0)
+                    if file == nil {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Theme.danger)
+                            .help("Not in the loras folder anymore. Remove it to generate.")
+                            .accessibilityLabel("\(sel.name) is missing from the loras folder")
+                    } else if let file, file.fits(preset.engine) == false {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Theme.warning)
+                            .help("Made for \(file.baseModel ?? "another model"), not \(preset.name). Skipped when generating.")
+                            .accessibilityLabel("\(sel.name) was made for \(file.baseModel ?? "another model") and is skipped")
+                    }
+                    if let tags = file?.triggerTags, !tags.isEmpty {
+                        SmallIconButton(
+                            symbol: "text.badge.plus",
+                            label: "Add trigger words for \(sel.name)",
+                            help: "Add trigger words: \(tags.prefix(4).joined(separator: ", "))"
+                        ) {
+                            let add = tags.prefix(4).joined(separator: ", ")
+                            let p = model.settings.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+                            model.settings.prompt = p.isEmpty ? add : p + (p.hasSuffix(",") ? " " : ", ") + add
+                        }
+                    }
+                    SmallIconButton(symbol: "minus.circle", label: "Remove \(sel.name)", help: "Remove") {
+                        model.settings.loras.removeAll { $0.id == sel.id }
+                    }
+                }
+                SliderRow(title: "Strength", value: $sel.strength, range: -1 ... 2, step: 0.05, format: "%.2f")
+            }
+            .padding(.vertical, Theme.Space.x2)
+        }
+
+        Menu("Add LoRA") {
+            if model.loraFiles.isEmpty {
+                Text("No LoRAs in \(LoRACatalog.folder.path)")
+            }
+            ForEach(model.loraFiles) { f in
+                Button(f.baseModel.map { "\(f.name)  (\($0))" } ?? f.name) { model.addLoRA(f) }
+                    .disabled(model.settings.loras.contains { $0.relativePath == f.relativePath })
+            }
+            Divider()
+            Button("Refresh list") { model.refreshLoRAs() }
+            Button("Open LoRA folder") { NSWorkspace.shared.open(LoRACatalog.folder) }
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .foregroundStyle(Theme.accentText)
+        .help("Add a LoRA from the loras folder")
+        .accessibilityLabel("Add LoRA")
+    }
+
+    // MARK: Face repair
+
+    @ViewBuilder private var faceRepairSection: some View {
+        @Bindable var model = model
+
+        Toggle(isOn: $model.settings.faceRepair) {
+            Text("Enabled").font(Theme.Typo.body).foregroundStyle(Theme.ink)
+        }
+        .toggleStyle(.switch)
+        .controlSize(.small)
+        .help("Finds faces with a YOLOv8 detector and repaints each one at 1024×1024, like ADetailer")
+
+        if model.settings.faceRepair {
+            if !FileManager.default.fileExists(atPath: AppPaths.faceDetector.path) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.x3) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Theme.warning)
+                        .accessibilityHidden(true)
+                    Text("Face detector missing")
+                        .font(Theme.Typo.caption)
+                        .foregroundStyle(Theme.warning)
+                }
+                .help("Expected at \(AppPaths.faceDetector.path)")
+            }
+            SliderRow(title: "Strength", value: $model.settings.faceStrength, range: 0.2 ... 0.7, step: 0.05, format: "%.2f")
+            SliderRow(title: "Detection confidence", value: $model.settings.faceConfidence, range: 0.1 ... 0.9, step: 0.05, format: "%.2f")
+
+            VStack(alignment: .leading, spacing: Theme.Space.x2) {
+                Text("Face prompt")
+                    .font(Theme.Typo.label)
+                    .foregroundStyle(Theme.inkSecondary)
+                TextField("Face prompt", text: $model.settings.facePrompt,
+                          prompt: Text("Same as the prompt"), axis: .vertical)
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .lineLimit(1 ... 3)
+                    .help("Optional extra tags for the faces, e.g. \"detailed eyes, smile\". Characters and quality tags are added automatically.")
+                    .accessibilityLabel("Face prompt")
+            }
+        }
+    }
+
+    // MARK: Prompt
+
+    @ViewBuilder private var promptSection: some View {
+        @Bindable var model = model
+
+        Toggle(isOn: $model.settings.useQualityPrefix) {
+            Text("Quality tags").font(Theme.Typo.body).foregroundStyle(Theme.ink)
+        }
+        .toggleStyle(.switch)
+        .controlSize(.small)
+
+        if model.settings.useQualityPrefix {
+            VStack(alignment: .leading, spacing: Theme.Space.x2) {
+                Text("Quality tags")
+                    .font(Theme.Typo.label)
+                    .foregroundStyle(Theme.inkSecondary)
+                TextField("Quality tags", text: $model.settings.qualityPrefix, axis: .vertical)
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .font(Theme.Typo.caption)
+                    .lineLimit(1 ... 3)
+                    .accessibilityLabel("Quality tags")
+            }
+        }
+
+        Toggle(isOn: $model.settings.tagAssist) {
+            Text("Tag assist").font(Theme.Typo.body).foregroundStyle(Theme.ink)
+        }
+        .toggleStyle(.switch)
+        .controlSize(.small)
+        .help("Adds the extra tags SAA's dataset lists for some characters")
+
+        let wildcards = Wildcards.available()
+        if !wildcards.isEmpty {
+            VStack(alignment: .leading, spacing: Theme.Space.x2) {
+                Text("Wildcards")
+                    .font(Theme.Typo.label)
+                    .foregroundStyle(Theme.inkSecondary)
+                Text(wildcards.map { "__\($0)__" }.joined(separator: " "))
+                    .font(Theme.Typo.mono)
+                    .foregroundStyle(Theme.inkSecondary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel("Available wildcards: \(wildcards.joined(separator: ", "))")
+            }
+        }
+    }
+
+    // MARK: Helpers
+
+    private func note(_ text: String, color: Color = Theme.inkSecondary) -> some View {
+        Text(text)
+            .font(Theme.Typo.caption)
+            .foregroundStyle(color)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Inspector controls
+
+/// A restrained section: hairline above, sentence-case title button with rotating chevron, flat content below.
+struct InspectorSection<Content: View>: View {
+    let title: String
+    @Binding var isExpanded: Bool
+    @ViewBuilder let content: () -> Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                if reduceMotion {
+                    isExpanded.toggle()
+                } else {
+                    withAnimation(Theme.Motion.panel) { isExpanded.toggle() }
+                }
+            } label: {
+                HStack(spacing: Theme.Space.x4) {
+                    Text(title)
+                        .font(Theme.Typo.sectionTitle)
+                        .foregroundStyle(Theme.ink)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Theme.inkTertiary)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                        .animation(reduceMotion ? nil : Theme.Motion.panel, value: isExpanded)
+                }
+                .frame(height: 30)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .focused($focused)
+            .focusOutline(focused, radius: Theme.Radius.sm)
+            .accessibilityLabel(title)
+            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+            .accessibilityHint(isExpanded ? "Collapses the section" : "Expands the section")
+
+            if isExpanded {
+                VStack(alignment: .leading, spacing: Theme.Space.x5) {
+                    content()
+                }
+                .padding(.top, Theme.Space.x3)
+                .padding(.bottom, Theme.Space.x6)
+            }
+        }
+        .overlay(alignment: .top) { Hairline() }
+    }
+}
+
+/// Label leading, menu picker trailing. Label stays visible above/beside the field for scannability.
+private struct InspectorPicker<Selection: Hashable, Content: View>: View {
+    let title: String
+    @Binding var selection: Selection
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.x4) {
+            Text(title)
+                .font(Theme.Typo.body)
+                .foregroundStyle(Theme.ink)
+            Spacer(minLength: 8)
+            Picker(title, selection: $selection) { content() }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .frame(maxWidth: Theme.Size.inspectorPickerMax, alignment: .trailing)
+                .accessibilityLabel(title)
         }
     }
 }
@@ -294,15 +553,23 @@ struct SliderRow: View {
     let format: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack {
+        let readout = String(format: format, value)
+        VStack(alignment: .leading, spacing: Theme.Space.x3) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.x4) {
                 Text(title)
-                Spacer()
-                Text(String(format: format, value)).monospacedDigit().foregroundStyle(.secondary)
+                    .font(Theme.Typo.body)
+                    .foregroundStyle(Theme.ink)
+                Spacer(minLength: 8)
+                Text(readout)
+                    .font(Theme.Typo.number)
+                    .foregroundStyle(Theme.inkSecondary)
             }
             Slider(value: Binding(get: { min(max(value, range.lowerBound), range.upperBound) }, set: { value = $0 }),
                    in: range, step: step)
                 .labelsHidden()
+                .tint(Theme.accent)
+                .accessibilityLabel(title)
+                .accessibilityValue(readout)
         }
     }
 }
@@ -310,16 +577,23 @@ struct SliderRow: View {
 struct SeedRow: View {
     @Binding var seed: Int64
     @State private var text = ""
+    @FocusState private var fieldFocused: Bool
 
     var body: some View {
-        HStack {
+        HStack(spacing: Theme.Space.x4) {
             Text("Seed")
-            Spacer()
+                .font(Theme.Typo.body)
+                .foregroundStyle(Theme.ink)
+            Spacer(minLength: 8)
             // in a Form the title shows as a label: hide it, "Random" is only the empty field's placeholder
             TextField("Seed", text: $text, prompt: Text("Random"))
                 .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .font(Theme.Typo.number)
                 .multilineTextAlignment(.trailing)
-                .frame(maxWidth: 110)
+                .frame(width: 112)
+                .focused($fieldFocused)
+                .accessibilityLabel("Seed")
                 // applies as you type (Generate right after typing uses it); empty = random
                 .onChange(of: text) { _, t in
                     let s = t.trimmingCharacters(in: .whitespaces)
@@ -330,89 +604,131 @@ struct SeedRow: View {
                     }
                 }
                 .onSubmit { text = seed < 0 ? "" : String(seed) }   // drops anything that isn't a number
-            Button { seed = -1 } label: { Label("Random Seed", systemImage: "dice").labelStyle(.iconOnly) }
-                .buttonStyle(.borderless)
-                .help("Random seed for every image")
+            SmallIconButton(symbol: "dice", label: "Random seed for every image",
+                            help: "Random seed for every image") {
+                seed = -1
+            }
         }
         .onAppear { text = seed < 0 ? "" : String(seed) }
         .onChange(of: seed) { _, v in text = v < 0 ? "" : String(v) }
     }
 }
 
+/// Small bordered icon button (24 pt target) with a visible keyboard focus outline.
+private struct SmallIconButton: View {
+    let symbol: String
+    let label: String
+    let help: String
+    let action: () -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Theme.inkSecondary)
+                .frame(width: Theme.Size.controlHeight, height: Theme.Size.controlHeight)
+                .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.Radius.sm))
+                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.sm).strokeBorder(Theme.controlRule))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focused($focused)
+        .focusOutline(focused, radius: Theme.Radius.sm)
+        .help(help)
+        .accessibilityLabel(label)
+    }
+}
+
+// MARK: - Image info popover
+
 struct ImageInfoView: View {
     @Environment(AppModel.self) private var model
     let item: GalleryItem
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Theme.Space.x5) {
             if let r = item.record {
-                Text(r.modelName).font(.headline)
-                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
+                Text(r.modelName)
+                    .font(Theme.Typo.title)
+                    .foregroundStyle(Theme.ink)
+                Grid(alignment: .leading, horizontalSpacing: Theme.Space.x6, verticalSpacing: Theme.Space.x3) {
                     // an upscaled image's record holds the final size; "Upscaled from" below says the rest
-                    row("Size", "\(r.width) × \(r.height)" + (r.upscaledFrom != nil ? ""
+                    infoRow("Size", "\(r.width) × \(r.height)" + (r.upscaledFrom != nil ? ""
                         : r.hiresScale.map { " → hi-res \(String(format: "%.2f", $0))×" } ?? ""))
-                    row("Sampler", "\(r.sampler) · \(r.scheduler) · \(r.steps) steps · CFG \(String(format: "%.1f", r.cfg))")
-                    row("Seed", "\(r.seed)")
-                    row("Time", String(format: "%.1f s · %@", r.seconds, r.engine))
+                    infoRow("Sampler", "\(r.sampler), \(r.scheduler), \(r.steps) steps, CFG \(String(format: "%.1f", r.cfg))")
+                    infoRow("Seed", "\(r.seed)")
+                    infoRow("Time", String(format: "%.1f s, %@", r.seconds, r.engine))
                     if let src = r.upscaledFrom {
-                        row("Upscaled from", src + (r.upscaleDetailPass == false ? " (upscaler only)" : " (with detail pass)"))
+                        infoRow("Upscaled from", src + (r.upscaleDetailPass == false ? " (upscaler only)" : " (with detail pass)"))
                     }
                     if let fs = r.faceRepairStrength {
-                        row("Face repair", String(format: "strength %.2f · confidence %.2f%@", fs, r.faceRepairConfidence ?? 0.3,
-                                                  r.faceRepairSeconds.map { String(format: " · %.1f s", $0) } ?? ""))
+                        infoRow("Face repair", String(format: "strength %.2f, confidence %.2f%@", fs, r.faceRepairConfidence ?? 0.3,
+                                                      r.faceRepairSeconds.map { String(format: ", %.1f s", $0) } ?? ""))
                     }
                 }
-                .font(.callout)
-                Text("Prompt").font(.caption).foregroundStyle(.secondary)
-                Text(r.positive).font(.callout).textSelection(.enabled)
-                Text("Negative").font(.caption).foregroundStyle(.secondary)
-                Text(r.negative).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
-                HStack {
+                Hairline()
+                VStack(alignment: .leading, spacing: Theme.Space.x2) {
+                    Text("Prompt")
+                        .font(Theme.Typo.label)
+                        .foregroundStyle(Theme.inkSecondary)
+                    Text(r.positive)
+                        .font(Theme.Typo.body)
+                        .foregroundStyle(Theme.ink)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                VStack(alignment: .leading, spacing: Theme.Space.x2) {
+                    Text("Negative")
+                        .font(Theme.Typo.label)
+                        .foregroundStyle(Theme.inkSecondary)
+                    Text(r.negative.isEmpty ? "None" : r.negative)
+                        .font(Theme.Typo.body)
+                        .foregroundStyle(r.negative.isEmpty ? Theme.inkTertiary : Theme.inkSecondary)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: Theme.Space.x4) {
                     Button("Use settings") { model.reuse(item, seed: false) }
+                        .controlSize(.small)
+                        .accessibilityLabel("Use prompt and settings")
                     Button("Use with seed") { model.reuse(item, seed: true) }
+                        .controlSize(.small)
+                        .accessibilityLabel("Use prompt, settings and seed")
                     Spacer()
                     Button("Copy parameters") {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(r.parametersText, forType: .string)
                     }
+                    .controlSize(.small)
+                    .accessibilityLabel("Copy generation parameters")
                 }
-                .padding(.top, 4)
+                .padding(.top, Theme.Space.x1)
             } else {
-                Text(item.url.lastPathComponent).font(.headline)
-                Text("No MLX-Gen information in this image.").foregroundStyle(.secondary)
+                Text(item.url.lastPathComponent)
+                    .font(Theme.Typo.title)
+                    .foregroundStyle(Theme.ink)
+                    .textSelection(.enabled)
+                Text("No Anime Generator information in this image.")
+                    .font(Theme.Typo.body)
+                    .foregroundStyle(Theme.inkSecondary)
             }
         }
-        .padding(14)
+        .padding(Theme.Space.x8)
         .frame(width: 420)
     }
 
-    @ViewBuilder func row(_ k: String, _ v: String) -> some View {
+    @ViewBuilder private func infoRow(_ k: String, _ v: String) -> some View {
         GridRow {
-            Text(k).foregroundStyle(.secondary)
-            Text(v).textSelection(.enabled)
-        }
-    }
-}
-
-/// A form section whose whole title row (not only the disclosure arrow) collapses and expands it.
-struct CollapsibleSection<Content: View>: View {
-    let title: String
-    @Binding var isExpanded: Bool
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        Section(isExpanded: $isExpanded) {
-            content()
-        } header: {
-            Button {
-                withAnimation(.easeInOut(duration: 0.2)) { isExpanded.toggle() }
-            } label: {
-                Text(title)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint(isExpanded ? "Collapses the section" : "Expands the section")
+            Text(k)
+                .font(Theme.Typo.caption)
+                .foregroundStyle(Theme.inkSecondary)
+                .gridColumnAlignment(.leading)
+            Text(v)
+                .font(Theme.Typo.number)
+                .foregroundStyle(Theme.ink)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -426,10 +742,11 @@ struct LoRAThumbnail: View {
 
     var body: some View {
         Group {
-            if let image { Image(nsImage: image).resizable().scaledToFill() } else { Rectangle().fill(.quaternary) }
+            if let image { Image(nsImage: image).resizable().scaledToFill() } else { Rectangle().fill(Theme.sunken) }
         }
         .frame(width: 26, height: 36)
-        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.xs))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.xs).strokeBorder(Theme.rule))
         .hoverPreview(image, id: "lora:" + url.path, title: title, subtitle: subtitle)
         .task(id: url) {
             let u = url

@@ -4,10 +4,10 @@ import Foundation
 import Observation
 import Security
 
-/// Updates from the GitHub releases of NotAOwner/mlx-gen. The Stable channel follows releases; Beta also takes
-/// pre-releases. The download (the release's MLX-Gen.zip) must match GitHub's size and SHA-256, be MLX-Gen (same
-/// bundle id, the release's version) and pass `codesign --verify`; then it replaces this app in place and the app
-/// reopens. Models, images and settings live outside the app, so they stay. When this copy is signed with a
+/// Updates from the GitHub releases of NotAOwner/anime-generator. The Stable channel follows releases; Beta also takes
+/// pre-releases. The download (the release's Anime-Generator.zip) must match GitHub's size and SHA-256, be Anime
+/// Generator (same bundle id, the release's version) and pass `codesign --verify`; then it replaces this app in place
+/// and the app reopens. Models, images and settings live outside the app, so they stay. When this copy is signed with a
 /// certificate this Mac has (not ad hoc), the update is signed with it too, so macOS keeps its permissions.
 @MainActor @Observable
 final class Updater {
@@ -38,8 +38,9 @@ final class Updater {
         case failed(String)
     }
 
-    nonisolated static let repository = "NotAOwner/mlx-gen"
-    nonisolated static let assetName = "MLX-Gen.zip"
+    nonisolated static let repository = "NotAOwner/anime-generator"
+    nonisolated static let assetName = "Anime-Generator.zip"
+    nonisolated static let legacyAssetNames = ["MLX-Gen.zip", "WAI-Gen.zip"]
     static let channelKey = "updateChannel"
     static let automaticKey = "updateAutomatically"
     static let lastCheckKey = "updateLastCheck"
@@ -148,14 +149,14 @@ final class Updater {
         let assets: [Asset]
     }
 
-    /// The releases with a MLX-Gen.zip, newest first. `MLXGEN_UPDATE_URL` points somewhere else (for testing).
+    /// The releases with an Anime-Generator.zip or an older asset name, newest first. `MLXGEN_UPDATE_URL` points elsewhere.
     nonisolated static func fetchReleases() async throws -> [Release] {
         let env = ProcessInfo.processInfo.environment["MLXGEN_UPDATE_URL"]
         let url = env.flatMap(URL.init(string:))
             ?? URL(string: "https://api.github.com/repos/\(repository)/releases?per_page=30")!
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("MLX-Gen/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Anime Generator/\(currentVersion)", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else {
@@ -163,7 +164,11 @@ final class Updater {
                                                              : "GitHub answered \(status)")
         }
         return try JSONDecoder().decode([GitHubRelease].self, from: data).compactMap { r in
-            guard !r.draft, let asset = r.assets.first(where: { $0.name == assetName }) else { return nil }
+            guard !r.draft else { return nil }
+            let asset = ([assetName] + legacyAssetNames)
+                .compactMap { name in r.assets.first(where: { $0.name == name }) }
+                .first
+            guard let asset else { return nil }
             let version = r.tag_name.hasPrefix("v") ? String(r.tag_name.dropFirst()) : r.tag_name
             let sha = asset.digest.flatMap { $0.hasPrefix("sha256:") ? String($0.dropFirst(7)).lowercased() : nil }
             return Release(version: version, name: r.name ?? r.tag_name, notes: r.body ?? "", prerelease: r.prerelease,
@@ -219,7 +224,7 @@ final class Updater {
         reporter.observation = nil
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw UpdateError("the download answered \(status)") }
-        let zip = FileManager.default.temporaryDirectory.appendingPathComponent("MLX-Gen-\(release.version)-\(UUID().uuidString).zip")
+        let zip = FileManager.default.temporaryDirectory.appendingPathComponent("Anime-Generator-\(release.version)-\(UUID().uuidString).zip")
         try FileManager.default.moveItem(at: file, to: zip)
         let data = try Data(contentsOf: zip, options: .mappedIfSafe)
         guard data.count == release.size else { throw UpdateError("the download is incomplete") }
@@ -236,20 +241,20 @@ final class Updater {
         defer { try? fm.removeItem(at: zip) }
         let parent = target.deletingLastPathComponent()
         guard fm.isWritableFile(atPath: parent.path), !target.path.contains("/AppTranslocation/") else {
-            throw UpdateError("MLX-Gen can't replace itself in \(parent.path). Move it to Applications (or "
+            throw UpdateError("Anime Generator can't replace itself in \(parent.path). Move it to Applications (or "
                               + "~/Applications) and open it from there.")
         }
         // unpack on the same volume as the app, so the swap is a rename
-        let staging = parent.appendingPathComponent(".MLX-Gen update \(UUID().uuidString)")
+        let staging = parent.appendingPathComponent(".Anime-Generator update \(UUID().uuidString)")
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: staging) }
         try run("/usr/bin/ditto", ["-x", "-k", zip.path, staging.path])
-        // the archive's app: MLX-Gen.app, or WAI Gen.app in the copy published for copies from before the rename
+        // the archive's app: Anime Generator.app, or an older name in a compatibility archive
         let apps = (try? fm.contentsOfDirectory(at: staging, includingPropertiesForKeys: nil)) ?? []
         guard let app = apps.first(where: { $0.pathExtension == "app" }),
               let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")),
               info["CFBundleIdentifier"] as? String == Bundle.main.bundleIdentifier else {
-            throw UpdateError("the download isn't MLX-Gen")
+            throw UpdateError("the download isn't Anime Generator")
         }
         guard info["CFBundleShortVersionString"] as? String == version else {
             throw UpdateError("the download is version \(info["CFBundleShortVersionString"] ?? "?"), not \(version)")
@@ -259,7 +264,7 @@ final class Updater {
         // signature stays if that fails
         if let identity = runningSigningIdentity() {
             do { try run("/usr/bin/codesign", ["--force", "--deep", "--sign", identity, app.path]) } catch {
-                NSLog("MLX-Gen update: re-signing with this Mac's certificate failed, keeping the release signature")
+                NSLog("Anime Generator update: re-signing with this Mac's certificate failed, keeping the release signature")
             }
         }
         _ = try fm.replaceItemAt(target, withItemAt: app, backupItemName: nil, options: [])

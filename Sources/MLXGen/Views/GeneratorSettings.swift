@@ -14,6 +14,8 @@ struct GeneratorSettingsSections: View {
     @State private var code = ""
     @State private var sharing = UserDefaults.standard.bool(forKey: AppModel.shareKey)
     @State private var shareCode = AppModel.shareCode
+    @State private var api = UserDefaults.standard.bool(forKey: AppModel.apiKey)
+    @State private var apiKey = AppModel.imageAPIKey
 
     var body: some View {
         Section("Generator") {
@@ -34,7 +36,10 @@ struct GeneratorSettingsSections: View {
                     connectionStatus
                 }
                 if isCurrentChoice, model.remoteInfo == nil, let s = model.remoteStatus, !s.hasPrefix("Connecting") {
-                    Text(s).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    Text(s)
+                        .font(Theme.Typo.caption)
+                        .foregroundStyle(Theme.danger)
+                        .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                     if s.contains("Local Network") {
                         Button("Open Local Network Settings") {
@@ -45,10 +50,11 @@ struct GeneratorSettingsSections: View {
             } else if model.isRemote {
                 Button("Generate on this Mac again") { model.setGenerator(nil) }
             }
-            Text("The other Mac needs MLX-Gen open with “Let other Macs generate on this Mac” on. Images are saved here; "
+            Text("The other Mac needs Anime Generator open with “Let other Macs generate on this Mac” on. Images are saved here; "
                  + "the models, LoRAs and upscalers are the other Mac's. Macs on the same Wi-Fi appear in the list; over "
                  + "Tailscale type the other Mac's Tailscale name or 100.x address.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(Theme.Typo.caption)
+                .foregroundStyle(Theme.inkSecondary)
         }
         Section("Share this Mac") {
             Toggle("Let other Macs generate on this Mac", isOn: $sharing)
@@ -56,7 +62,7 @@ struct GeneratorSettingsSections: View {
             if sharing {
                 LabeledContent("Pairing code") {
                     HStack {
-                        Text(shareCode).font(.title3.monospaced()).textSelection(.enabled)
+                        Text(shareCode).font(Theme.Typo.code).textSelection(.enabled)
                         Button("New code") {
                             model.setSharing(true, newCode: true)
                             shareCode = AppModel.shareCode
@@ -64,21 +70,62 @@ struct GeneratorSettingsSections: View {
                     }
                 }
                 LabeledContent("Addresses") {
-                    VStack(alignment: .trailing, spacing: 2) {
+                    VStack(alignment: .trailing, spacing: Theme.Space.x1) {
                         ForEach(LocalAddresses.current(), id: \.address) { a in
                             Text("\(a.kind): \(a.address)").textSelection(.enabled)
                         }
-                        Text("port \(String(RemoteProtocol.defaultPort))").foregroundStyle(.secondary)
+                        Text("port \(String(RemoteProtocol.defaultPort))")
+                            .font(Theme.Typo.caption)
+                            .foregroundStyle(Theme.inkSecondary)
                     }
                 }
                 if let status = model.sharingStatus {
                     Label(status == "listening" ? "Waiting for other Macs" : status,
                           systemImage: status == "listening" ? "dot.radiowaves.left.and.right" : "exclamationmark.triangle")
-                        .font(.caption).foregroundStyle(status == "listening" ? Color.secondary : Color.orange)
+                        .font(Theme.Typo.caption)
+                        .foregroundStyle(status == "listening" ? Theme.inkSecondary : Theme.warning)
                 }
                 Text("Only Macs on your local network or your Tailscale network can connect, and only with the code. "
                      + "Over Wi-Fi the traffic isn't encrypted (prompts and images); over Tailscale it is.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(Theme.Typo.caption)
+                    .foregroundStyle(Theme.inkSecondary)
+            }
+        }
+        Section("Image API") {
+            Toggle("Let apps on the network generate images (Open WebUI, MLX-Serve)", isOn: $api)
+                .onChange(of: api) { _, on in model.setImageAPI(on) }
+            if api {
+                LabeledContent("API key") {
+                    HStack {
+                        Text(apiKey).font(Theme.Typo.codeBody).textSelection(.enabled).lineLimit(1)
+                        Button("New key") {
+                            model.setImageAPI(true, newKey: true)
+                            apiKey = AppModel.imageAPIKey
+                        }
+                    }
+                }
+                LabeledContent("Addresses") {
+                    VStack(alignment: .trailing, spacing: Theme.Space.x1) {
+                        ForEach(LocalAddresses.current(), id: \.address) { a in
+                            Text("http://\(a.address):\(String(ImageAPIServer.defaultPort))").textSelection(.enabled)
+                        }
+                        Text("OpenAI API: <address>/v1, MCP: <address>/mcp")
+                            .font(Theme.Typo.caption)
+                            .foregroundStyle(Theme.inkSecondary)
+                    }
+                }
+                if let status = model.apiStatus {
+                    Label(status == "listening" ? "Waiting for requests" : status,
+                          systemImage: status == "listening" ? "dot.radiowaves.left.and.right" : "exclamationmark.triangle")
+                        .font(Theme.Typo.caption)
+                        .foregroundStyle(status == "listening" ? Theme.inkSecondary : Theme.warning)
+                }
+                Text("Open WebUI: Admin → Settings → Images, engine “Default (Open AI)”, URL <address>/v1 and this key. "
+                     + "As a tool: add <address>/mcp as an MCP server (Streamable HTTP, Bearer key) in Open WebUI or "
+                     + "MLX-Serve. Images use the model selected here with its default settings. Only local-network and "
+                     + "Tailscale addresses can connect.")
+                    .font(Theme.Typo.caption)
+                    .foregroundStyle(Theme.inkSecondary).textSelection(.enabled)
             }
         }
         .onAppear(perform: appear)
@@ -101,9 +148,10 @@ struct GeneratorSettingsSections: View {
             if let info = model.remoteInfo {
                 Label("Connected: \(info.presets.count) model\(info.presets.count == 1 ? "" : "s"), \(info.loras.count) LoRA\(info.loras.count == 1 ? "" : "s")",
                       systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green).font(.caption)
+                    .foregroundStyle(Theme.success)
+                    .font(Theme.Typo.numberCaption)
             } else if let s = model.remoteStatus, s.hasPrefix("Connecting") {
-                Text(s).font(.caption).foregroundStyle(.secondary)
+                Text(s).font(Theme.Typo.caption).foregroundStyle(Theme.inkSecondary)
             }
         }
     }

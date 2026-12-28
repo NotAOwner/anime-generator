@@ -162,3 +162,55 @@ extension GenerationJob {
         return job
     }
 }
+
+// MARK: - image API (Open WebUI, MLX-Serve, scripts)
+
+extension GeneratorHost: ImageAPIHandler {
+    /// Installed presets; the default is the model selected in the app (or the first installed one).
+    private func installedPresets() -> (all: [ModelPreset], fallback: ModelPreset?) {
+        let all = ModelCatalog.presets.filter { $0.missingFiles(in: AppPaths.models).isEmpty }
+        let selected = GenerationSettings.load().modelID
+        return (all, all.first { $0.id == selected } ?? all.first)
+    }
+
+    func apiModels() async -> [ImageAPIModel] {
+        let (all, fallback) = installedPresets()
+        return all.map {
+            ImageAPIModel(id: $0.id, name: $0.name, isDefault: $0.id == fallback?.id,
+                          width: $0.defaults.width, height: $0.defaults.height)
+        }
+    }
+
+    /// A plain prompt with the preset's own settings: its quality tags and negative, size, steps, CFG and sampler,
+    /// the step cache where it applies; no LoRAs, hi-res pass or face repair (one image in seconds, not minutes).
+    func apiGenerate(_ r: ImageAPIRequest, client: String) async throws -> ImageAPIResult {
+        let (all, fallback) = installedPresets()
+        // an unknown name (e.g. Open WebUI's "dall-e-3" / "gpt-image-1") means the default model
+        let wanted = r.model?.lowercased() ?? ""
+        guard let preset = all.first(where: { $0.id.lowercased() == wanted || $0.name.lowercased() == wanted }) ?? fallback else {
+            throw RemoteError.refused("No image model is installed in Anime Generator")
+        }
+        let d = preset.defaults
+        let prompt = r.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let positive = d.qualityPrefix.isEmpty || prompt.lowercased().hasPrefix(d.qualityPrefix.lowercased())
+            ? prompt : d.qualityPrefix + ", " + prompt
+        let clamp = { (v: Int) in min(max(v, 256), 2048) / 8 * 8 }
+        let seed = r.seed ?? Int64(UInt32.random(in: 0 ... UInt32.max))
+        let job = RemoteJob(
+            presetID: preset.id, positive: positive, negative: r.negative ?? d.negative, characters: [], userPrompt: prompt,
+            width: clamp(r.width ?? d.width), height: clamp(r.height ?? d.height),
+            steps: min(max(r.steps ?? d.steps, 1), 60), cfg: min(max(r.cfg ?? d.cfg, 0), 30),
+            sampler: d.sampler.rawValue, scheduler: d.scheduler.rawValue, seed: seed,
+            hires: nil, faceRepair: nil, loras: [], hiresUpscaler: nil, livePreview: false,
+            stepCache: preset.allowsStepCache && d.sampler.supportsStepCache, upscale: nil)
+        try job.validate()
+        let id = UUID()
+        let result = try await withTaskCancellationHandler {
+            try await runRemote(job, id: id, client: client, progress: { _ in }, preview: { _ in })
+        } onCancel: {
+            self.cancelRemote(id: id)
+        }
+        return ImageAPIResult(png: result.png, model: preset.id, seed: seed, width: job.width, height: job.height,
+                              positive: positive, seconds: result.seconds)
+    }
+}

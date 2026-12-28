@@ -22,7 +22,7 @@ final class WSChannel: @unchecked Sendable {
 
     init(_ connection: NWConnection) { self.connection = connection }
 
-    static let localNetworkHint = "macOS is blocking MLX-Gen from the local network: turn MLX-Gen on in System Settings → "
+    static let localNetworkHint = "macOS is blocking Anime Generator from the local network: turn Anime Generator on in System Settings → "
         + "Privacy & Security → Local Network (or use the other Mac's Tailscale address)."
 
     /// Starts the connection and waits until it's ready (or fails, or `timeout` passes). A connection that is
@@ -55,7 +55,7 @@ final class WSChannel: @unchecked Sendable {
             connection.start(queue: queue)
             queue.asyncAfter(deadline: .now() + timeout) {
                 finish(.failure(lastWait.value.map { Self.describe($0, connection) } ?? RemoteError.connection(
-                    "no answer. Check that MLX-Gen is open on the other Mac with “Let other Macs generate on this Mac” on, "
+                    "no answer. Check that Anime Generator is open on the other Mac with “Let other Macs generate on this Mac” on, "
                     + "and that both Macs are on the same network or Tailscale.")))
             }
         }
@@ -340,7 +340,7 @@ public struct RemoteResult: Sendable {
     public let faceRepairSeconds: Double?
 }
 
-/// Talks to a generator (another Mac running MLX-Gen with sharing on).
+/// Talks to a generator (another Mac running Anime Generator with sharing on).
 public struct RemoteClient: Sendable {
     public let endpoint: RemoteEndpoint
     public let code: String
@@ -398,7 +398,7 @@ public struct RemoteClient: Sendable {
         guard m.type == .info, let info = m.info else { throw RemoteError.invalid("unexpected reply") }
         guard info.version == RemoteProtocol.version else {
             ch.close()
-            throw RemoteError.refused("\(info.name) runs another version of MLX-Gen; update both Macs")
+            throw RemoteError.refused("\(info.name) runs another version of Anime Generator; update both Macs")
         }
         return (ch, info)
     }

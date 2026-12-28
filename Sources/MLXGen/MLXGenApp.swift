@@ -13,7 +13,7 @@ struct MLXGenApp: App {
     }
 
     var body: some Scene {
-        Window("MLX-Gen", id: "main") {
+        Window("Anime Generator", id: "main") {
             ContentView()
                 .environment(model)
                 .frame(minWidth: 1080, minHeight: 700)
@@ -38,9 +38,9 @@ struct MLXGenApp: App {
             CommandGroup(after: .sidebar) {
                 Button(model.showInspector ? "Hide Inspector" : "Show Inspector") { model.showInspector.toggle() }
                     .keyboardShortcut("i", modifiers: [.command, .option])
-                Button(showPrompt ? "Hide Prompt" : "Show Prompt") { withAnimation { showPrompt.toggle() } }
+                Button(showPrompt ? "Hide Prompt" : "Show Prompt") { togglePanel($showPrompt) }
                     .keyboardShortcut("p", modifiers: [.command, .option])
-                Button(showGallery ? "Hide Gallery" : "Show Gallery") { withAnimation { showGallery.toggle() } }
+                Button(showGallery ? "Hide Gallery" : "Show Gallery") { togglePanel($showGallery) }
                     .keyboardShortcut("g", modifiers: [.command, .option])
                 Divider()
                 Button("Zoom In") { model.zoom.zoomIn() }
@@ -114,7 +114,7 @@ struct MLXGenApp: App {
         .defaultPosition(.center)
         .commandsRemoved()
 
-        Window("Welcome to MLX-Gen", id: SetupView.windowID) {
+        Window("Welcome to Anime Generator", id: SetupView.windowID) {
             SetupView()
                 .environment(model)
         }
@@ -128,11 +128,21 @@ struct MLXGenApp: App {
                 .environment(model)
         }
     }
+
+    /// Menu commands honor Reduce Motion, matching the in-canvas panel toggle.
+    private func togglePanel(_ binding: Binding<Bool>) {
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            binding.wrappedValue.toggle()
+        } else {
+            withAnimation(Theme.Motion.panel) { binding.wrappedValue.toggle() }
+        }
+    }
 }
 
 struct ContentView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         @Bindable var model = model
@@ -144,18 +154,19 @@ struct ContentView: View {
                 .overlay(alignment: .topLeading) {
                     if let item = model.hoverPreview {
                         HoverPreviewCard(item: item)
-                            .padding(12)
+                            .padding(Theme.Space.x6)
                             .allowsHitTesting(false)
                             .transition(.opacity)
                     }
                 }
-                .animation(.easeOut(duration: 0.12), value: model.hoverPreview?.id)
+                .animation(reduceMotion ? nil : Theme.Motion.quick, value: model.hoverPreview?.id)
         }
         .inspector(isPresented: $model.showInspector) {
             InspectorView()
-                .inspectorColumnWidth(min: 260, ideal: 300, max: 400)
+                .inspectorColumnWidth(min: 272, ideal: 312, max: 400)
         }
-        .navigationTitle("MLX-Gen")
+        .tint(Theme.accent)
+        .navigationTitle("Anime Generator")
         .navigationSubtitle(model.preset.name)
         .background(WindowTracker { model.mainWindow = $0 })
         .toolbar {
@@ -164,7 +175,7 @@ struct ContentView: View {
                     Button { openWindow(id: SoftwareUpdateView.windowID) } label: {
                         Label("Update to \(update.version)", systemImage: "arrow.down.circle")
                     }
-                    .help("MLX-Gen \(update.version) is available: see what's new and install it")
+                    .help("Anime Generator \(update.version) is available: see what's new and install it")
                 }
                 if model.queueCount > 0 {
                     Menu {
@@ -249,15 +260,15 @@ struct SettingsView: View {
             Section("Folders") {
                 LabeledContent("Models") {
                     HStack {
-                        Text(modelsPath).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                        Text(modelsPath).lineLimit(1).truncationMode(.middle).foregroundStyle(Theme.inkSecondary)
                         Button("Choose…") { choose { AppPaths.models = $0; modelsPath = $0.path; model.refreshLoRAs(); model.refreshUpscalers() } }
                     }
                 }
                 Text("Same layout as ComfyUI: checkpoints/, diffusion_models/, text_encoders/, vae/")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(Theme.Typo.caption).foregroundStyle(Theme.inkSecondary)
                 LabeledContent("Images") {
                     HStack {
-                        Text(outputPath).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                        Text(outputPath).lineLimit(1).truncationMode(.middle).foregroundStyle(Theme.inkSecondary)
                         Button("Choose…") { choose { AppPaths.output = $0; outputPath = $0.path; model.reloadGallery() } }
                     }
                 }
@@ -271,23 +282,23 @@ struct SettingsView: View {
                         AIPrompt.baseURL = url.isEmpty ? AIPrompt.defaultURL : url
                     }
                 Text("Any OpenAI-compatible server. MLX-Serve listens on 127.0.0.1:11234 by default.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(Theme.Typo.caption).foregroundStyle(Theme.inkSecondary)
             }
             Section("Memory") {
                 Toggle("Load the model, upscaler and face repair in advance", isOn: $preloadAtLaunch)
                 Text("When the app opens and when you pick another model, so the first image doesn't wait for them.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(Theme.Typo.caption).foregroundStyle(Theme.inkSecondary)
                 Toggle("Keep every image model loaded", isOn: $keepAllLoaded)
                 Text("Off: only the selected model stays in memory. On: switching between WAI v16 and WAI-ANIMA is instant, at the cost of more memory.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(Theme.Typo.caption).foregroundStyle(Theme.inkSecondary)
                 Toggle("Z-Image: use less memory (8-bit)", isOn: $zimageLowMemory)
                     .onChange(of: zimageLowMemory) { _, _ in if !model.isBusy { model.unloadModels() } }
                 Text("11 GB instead of 20 GB for Z-Image Anime, about 20 % slower, nearly the same image. Applies the next time it loads.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(Theme.Typo.caption).foregroundStyle(Theme.inkSecondary)
                 Toggle("Pony V7: use less memory (8-bit)", isOn: $ponyLowMemory)
                     .onChange(of: ponyLowMemory) { _, _ in if !model.isBusy { model.unloadModels() } }
                 Text("12 GB instead of 19 GB for Pony V7, about 20 % slower, nearly the same image. Applies the next time it loads.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(Theme.Typo.caption).foregroundStyle(Theme.inkSecondary)
                 Picker("Free the memory after", selection: $idleMinutes) {
                     Text("5 minutes idle").tag(5)
                     Text("15 minutes idle").tag(15)
@@ -296,7 +307,7 @@ struct SettingsView: View {
                     Text("Never").tag(0)
                 }
                 Text("Idle = nothing generating. They load again when you come back to the app or press Generate.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(Theme.Typo.caption).foregroundStyle(Theme.inkSecondary)
             }
             Section("Data") {
                 Button("Open wildcards folder") { NSWorkspace.shared.open(AppPaths.wildcards) }
@@ -304,14 +315,15 @@ struct SettingsView: View {
             }
             Section("Presets") {
                 ForEach(ModelCatalog.presets) { p in
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: Theme.Space.x1) {
                         Text(p.name)
-                        Text(p.source).font(.caption).foregroundStyle(.secondary)
+                        Text(p.source).font(Theme.Typo.caption).foregroundStyle(Theme.inkSecondary)
                     }
                 }
             }
         }
         .formStyle(.grouped)
+        .tint(Theme.accent)
         .frame(width: 600, height: 720)
     }
 

@@ -136,7 +136,8 @@ let zimageQuant = take("--zimage-quant").flatMap(Int.init)     // quantize the Z
 let zimageTEQuant = take("--zimage-te-quant").flatMap(Int.init) // quantize its Qwen3-4B text encoder
 let benchConv = flag("--bench-conv")              // 3x3 convs: MLX's conv2d vs matmul rewrites (time + diff)
 let serveTest = take("--serve-test")              // port: a test generator (dummy images) to check the protocol
-let remoteAddress = take("--remote")             // host[:port] of a Mac sharing MLX-Gen: generate there
+let apiTest = take("--api-test")                  // port: a test image API (dummy images) to check the HTTP routes
+let remoteAddress = take("--remote")             // host[:port] of a Mac sharing Anime Generator: generate there
 let remoteCode = take("--code") ?? ""             // its pairing code
 let remotePreset = take("--preset") ?? "wai-v16"  // with --remote: preset id (wai-v16, wai-anima)
 let makeLycoris = take("--make-test-lycoris")     // dir: synthetic LoHa / LoKr / LoRA files for WAI-ANIMA
@@ -242,6 +243,27 @@ if benchConv {
         Memory.clearCache()
     }
     finish(0)
+}
+
+if let apiTest {
+    // a fake image API (no models): for testing Open WebUI / MCP clients against the HTTP routes
+    final class DummyAPI: ImageAPIHandler, @unchecked Sendable {
+        func apiModels() async -> [ImageAPIModel] { [ImageAPIModel(id: "wai-v16", name: "WAI Illustrious v16", isDefault: true, width: 1024, height: 1344)] }
+        func apiGenerate(_ r: ImageAPIRequest, client: String) async throws -> ImageAPIResult {
+            print("image for \(client): \(r.prompt) \(r.width ?? 0)x\(r.height ?? 0) model \(r.model ?? "-")")
+            try await Task.sleep(nanoseconds: 300_000_000)
+            // a 1x1 PNG
+            let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")!
+            return ImageAPIResult(png: png, model: "wai-v16", seed: r.seed ?? 42, width: r.width ?? 1024, height: r.height ?? 1344,
+                                  positive: r.prompt, seconds: 0.3)
+        }
+    }
+    let handler = DummyAPI()
+    let server = ImageAPIServer(handler: handler, apiKey: "test-key", port: UInt16(apiTest) ?? 47862)
+    server.onStatus = { print("api: \($0)") }
+    do { try server.start() } catch { fail(error.localizedDescription) }
+    print("test image API on port \(server.port), key test-key")
+    dispatchMain()
 }
 
 if let serveTest {

@@ -30,7 +30,7 @@ class Attention: Module, UnaryLayer {
 
         var y = groupNorm(x)
 
-        // MLX-Gen change: fused, memory-efficient attention instead of materialising the
+        // Anime Generator change: fused, memory-efficient attention instead of materialising the
         // [HW x HW] score matrix (~5 GB in fp32 at 1248x1824).
         let queries = queryProjection(y).reshaped(B, 1, H * W, C)
         let keys = keyProjection(y).reshaped(B, 1, H * W, C)

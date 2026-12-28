@@ -59,7 +59,7 @@ final class AppModel {
     /// the app's main window (set by ContentView)
     @ObservationIgnored weak var mainWindow: NSWindow?
     var loraFiles: [LoRAFile] = []
-    /// Upscaler models MLX-Gen can run: (file name, scale)
+    /// Upscaler models Anime Generator can run: (file name, scale)
     var upscalerFiles: [(name: String, scale: Int)] = []
 
     nonisolated static var upscalerFolder: URL { AppPaths.models.appendingPathComponent("upscale_models", isDirectory: true) }
@@ -108,12 +108,17 @@ final class AppModel {
     @ObservationIgnored private lazy var generatorHost = GeneratorHost(service: service)
     @ObservationIgnored private var server: RemoteServer?
     @ObservationIgnored private var sharingActivity: NSObjectProtocol?
+    /// the HTTP image API (OpenAI Images + MCP) for Open WebUI, MLX-Serve and scripts
+    @ObservationIgnored private var apiServer: ImageAPIServer?
+    @ObservationIgnored private var apiActivity: NSObjectProtocol?
 
     // MARK: generating on another Mac
 
     static let generatorKey = "generator.v1"
     static let shareKey = "shareGenerator"
     static let shareCodeKey = "shareCode"
+    static let apiKey = "imageAPI"
+    static let apiKeyKey = "imageAPIKey"
 
     /// The Mac that generates when it isn't this one (Settings → Generate on).
     struct GeneratorChoice: Codable, Equatable {
@@ -133,6 +138,8 @@ final class AppModel {
     var sharingStatus: String?
     /// a job for another Mac is running here
     var servingClient: String?
+    /// "listening", "failed: ..." for the image API (nil when off)
+    var apiStatus: String?
 
     /// Generate on `choice` (nil = this Mac). Connects to check the pairing code and read its models.
     func setGenerator(_ choice: GeneratorChoice?) {
@@ -206,6 +213,43 @@ final class AppModel {
         return c
     }
 
+    static var imageAPIKey: String {
+        if let k = UserDefaults.standard.string(forKey: apiKeyKey), !k.isEmpty { return k }
+        let k = ImageAPIServer.newKey()
+        UserDefaults.standard.set(k, forKey: apiKeyKey)
+        return k
+    }
+
+    /// Serves the image API on the network (or stops it).
+    func setImageAPI(_ on: Bool, newKey: Bool = false) {
+        UserDefaults.standard.set(on, forKey: Self.apiKey)
+        if newKey { UserDefaults.standard.set(ImageAPIServer.newKey(), forKey: Self.apiKeyKey) }
+        apiServer?.stop()
+        apiServer = nil
+        if let a = apiActivity { ProcessInfo.processInfo.endActivity(a) }
+        apiActivity = nil
+        guard on else {
+            apiStatus = nil
+            return
+        }
+        let s = ImageAPIServer(handler: generatorHost, apiKey: Self.imageAPIKey)
+        s.onStatus = { status in Task { @MainActor in self.apiStatus = status } }
+        s.onActivity = { client, running in
+            Task { @MainActor in
+                self.servingClient = running ? client : nil
+                if running { self.idleTimer?.invalidate() } else if !self.isBusy { self.scheduleIdleUnload() }
+            }
+        }
+        do {
+            try s.start()
+            apiServer = s
+            apiActivity = ProcessInfo.processInfo.beginActivity(
+                options: .userInitiatedAllowingIdleSystemSleep, reason: "Serving the image API")
+        } catch {
+            apiStatus = "failed: \(error.localizedDescription)"
+        }
+    }
+
     /// Lets other Macs generate on this one (or stops it).
     func setSharing(_ on: Bool, newCode: Bool = false) {
         UserDefaults.standard.set(on, forKey: Self.shareKey)
@@ -218,7 +262,7 @@ final class AppModel {
             sharingStatus = nil
             return
         }
-        let s = RemoteServer(handler: generatorHost, code: Self.shareCode, name: Host.current().localizedName ?? "MLX-Gen")
+        let s = RemoteServer(handler: generatorHost, code: Self.shareCode, name: Host.current().localizedName ?? "Anime Generator")
         s.onStatus = { status in Task { @MainActor in self.sharingStatus = status } }
         s.onActivity = { client, running in
             Task { @MainActor in
@@ -323,6 +367,7 @@ final class AppModel {
             }
         }
         if UserDefaults.standard.bool(forKey: Self.shareKey) { setSharing(true) }
+        if UserDefaults.standard.bool(forKey: Self.apiKey) { setImageAPI(true) }
         updater.startAutomaticChecks()
         if isRemote { connectGenerator() }
         // back to the app after the models were freed for being idle: load them again

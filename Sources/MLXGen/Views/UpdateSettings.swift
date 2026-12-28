@@ -19,15 +19,21 @@ struct UpdateSettingsSection: View {
                 status
             }
             if let release = updater.available {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("MLX-Gen \(release.version)\(release.prerelease ? " (beta)" : "") is available")
-                        .font(.headline)
+                VStack(alignment: .leading, spacing: Theme.Space.x3) {
+                    Text("Anime Generator \(release.version)\(release.prerelease ? " (beta)" : "") is available")
+                        .font(Theme.Typo.title)
+                        .foregroundStyle(Theme.ink)
                     if !release.notes.isEmpty {
                         ScrollView {
-                            Text(release.notes).font(.caption).textSelection(.enabled)
+                            Text(release.notes)
+                                .font(Theme.Typo.caption)
+                                .foregroundStyle(Theme.ink)
+                                .textSelection(.enabled)
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(Theme.Space.x4)
                         }
                         .frame(maxHeight: 140)
+                        .background(Theme.sunken, in: RoundedRectangle(cornerRadius: Theme.Radius.sm))
                     }
                     HStack {
                         Button("Install and Relaunch") { Task { await updater.install(release) } }
@@ -37,7 +43,8 @@ struct UpdateSettingsSection: View {
                         Spacer()
                         if busy {
                             Text(model.servingClient != nil ? "After the other Mac's image" : "After the queued images")
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(Theme.Typo.caption)
+                                .foregroundStyle(Theme.inkSecondary)
                         }
                     }
                 }
@@ -45,7 +52,8 @@ struct UpdateSettingsSection: View {
             Text("Updates come from the GitHub releases of \(Updater.repository). The download is checked "
                  + "(size, SHA-256, signature) before it replaces the app; your models, images and settings stay. "
                  + "macOS asks for Local Network access again after an update.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(Theme.Typo.caption)
+                .foregroundStyle(Theme.inkSecondary)
         }
     }
 
@@ -55,21 +63,33 @@ struct UpdateSettingsSection: View {
         switch model.updater.state {
         case .idle:
             if let last = model.updater.lastCheck {
-                Text("Checked \(last.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(.secondary)
+                Text("Checked \(last.formatted(.relative(presentation: .named)))")
+                    .font(Theme.Typo.caption)
+                    .foregroundStyle(Theme.inkSecondary)
             }
         case .checking: ProgressView().controlSize(.small)
         case .upToDate:
-            Label("Up to date", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.green)
+            Label("Up to date", systemImage: "checkmark.circle.fill")
+                .font(Theme.Typo.caption)
+                .foregroundStyle(Theme.success)
         case .available: EmptyView()
         case .downloading:
-            HStack(spacing: 6) {
+            HStack(spacing: Theme.Space.x3) {
                 ProgressView().controlSize(.small)
-                Text(model.updater.downloadProgress.map { "Downloading… \(Int($0 * 100)) %" } ?? "Downloading…").font(.caption)
+                Text(model.updater.downloadProgress.map { "Downloading… \(Int($0 * 100)) %" } ?? "Downloading…")
+                    .font(Theme.Typo.numberCaption)
+                    .foregroundStyle(Theme.inkSecondary)
             }
         case .installing:
-            HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Installing…").font(.caption) }
+            HStack(spacing: Theme.Space.x3) {
+                ProgressView().controlSize(.small)
+                Text("Installing…").font(Theme.Typo.caption).foregroundStyle(Theme.inkSecondary)
+            }
         case .failed(let message):
-            Text(message).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            Text(message)
+                .font(Theme.Typo.caption)
+                .foregroundStyle(Theme.danger)
+                .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
         }
     }

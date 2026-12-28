@@ -308,7 +308,7 @@ enum ModelCatalog {
             ("Hugging Face", URL(string: "https://huggingface.co/circlestone-labs/Anima/tree/main/split_files/vae")!),
         "upscale_models/RealESRGAN_x4plus_anime_6B.pth":
             ("GitHub", URL(string: "https://github.com/xinntao/Real-ESRGAN/releases/tag/v0.2.2.4")!),
-        "detectors/face_yolov8m.safetensors": ("the README", URL(string: "https://github.com/NotAOwner/mlx-gen#models")!),
+        "detectors/face_yolov8m.safetensors": ("the README", URL(string: "https://github.com/NotAOwner/anime-generator#models")!),
         "checkpoints/WAI-SHUFFLE-NOOB-v-pred-04.safetensors":
             ("Civitai", URL(string: "https://civitai.com/models/989367?modelVersionId=2444683")!),
         "checkpoints/NovaAnimeILV190.safetensors":

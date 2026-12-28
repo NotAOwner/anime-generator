@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Puts MLX-Gen in Applications: updates replace the app in place, which needs it there (not in Downloads or a
+/// Puts Anime Generator in Applications: updates replace the app in place, which needs it there (not in Downloads or a
 /// read-only place macOS runs it from).
 @MainActor
 enum AppInstaller {
@@ -23,21 +23,21 @@ enum AppInstaller {
     static var destination: URL { destinationFolder.appendingPathComponent(bundle.lastPathComponent) }
 
     /// Copies this app into Applications (replacing the copy there, if any), moves this copy to the Trash and
-    /// reopens MLX-Gen from Applications.
+    /// reopens Anime Generator from Applications.
     static func moveToApplications() throws {
         let fm = FileManager.default
         guard !isTranslocated else {
-            throw Updater.UpdateError("macOS is running MLX-Gen from a temporary copy. Quit it, drag MLX-Gen.app into "
+            throw Updater.UpdateError("macOS is running Anime Generator from a temporary copy. Quit it, drag Anime Generator.app into "
                                       + "Applications in Finder and open it from there.")
         }
         let target = destination
         if NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
             .contains(where: { $0.bundleURL?.standardizedFileURL == target.standardizedFileURL }) {
-            throw Updater.UpdateError("The MLX-Gen in \(target.deletingLastPathComponent().path) is open. Quit it first.")
+            throw Updater.UpdateError("The Anime Generator in \(target.deletingLastPathComponent().path) is open. Quit it first.")
         }
         try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         // copy next to the target, then swap it in (a rename on the same volume)
-        let staging = target.deletingLastPathComponent().appendingPathComponent(".MLX-Gen install \(UUID().uuidString).app")
+        let staging = target.deletingLastPathComponent().appendingPathComponent(".Anime-Generator install \(UUID().uuidString).app")
         try fm.copyItem(at: bundle, to: staging)
         do {
             if fm.fileExists(atPath: target.path) {
@@ -54,9 +54,9 @@ enum AppInstaller {
     }
 }
 
-/// "Welcome to MLX-Gen": where the app is, the models folder, and which models, upscaler and face detector are
+/// "Welcome to Anime Generator": where the app is, the models folder, and which models, upscaler and face detector are
 /// there, with where to get each missing file. Opens by itself at the first launch when something is missing,
-/// and from MLX-Gen → Setup….
+/// and from Anime Generator → Setup….
 struct SetupView: View {
     static let windowID = "setup"
     static let shownKey = "setupShown"
@@ -79,46 +79,54 @@ struct SetupView: View {
         let _ = refresh   // re-reads the files when it changes
         VStack(spacing: 0) {
             ScrollView {
-                VStack(spacing: 18) {
+                VStack(spacing: Theme.Space.x8) {
                     header
                     group("Install") {
                         appRow
-                        Divider().padding(.leading, 56)
+                        Hairline().padding(.leading, 60)
                         foldersRow
                     }
                     group(model.isRemote ? "Models on \(model.generatorName)" : "Models") {
                         ForEach(Array(ModelCatalog.presets.enumerated()), id: \.element.id) { i, p in
-                            if i > 0 { Divider().padding(.leading, 56) }
-                            presetRow(p, index: i)
+                            if i > 0 { Hairline().padding(.leading, 60) }
+                            presetRow(p)
                         }
                     }
                     group("Extras") {
                         upscalerRow
-                        Divider().padding(.leading, 56)
+                        Hairline().padding(.leading, 60)
                         faceRow
                     }
                 }
-                .padding(24)
+                .padding(.horizontal, Theme.Space.x12)
+                // room for the window's traffic lights above the scrolling content
+                .padding(.top, 44)
+                .padding(.bottom, Theme.Space.x12)
             }
-            Divider()
-            HStack {
-                Text("Open this again from MLX-Gen → Setup…").font(.caption).foregroundStyle(.secondary)
+            Hairline()
+            HStack(spacing: Theme.Space.x4) {
+                Text("Open this again from Anime Generator → Setup…")
+                    .font(Theme.Typo.caption)
+                    .foregroundStyle(Theme.inkSecondary)
                 Spacer()
                 Button("Check Again") { recheck() }
                 Button("Done") { dismissWindow(id: Self.windowID) }
                     .keyboardShortcut(.defaultAction)
             }
-            .padding(.horizontal, 24).padding(.vertical, 14)
+            .padding(.horizontal, Theme.Space.x12)
+            .padding(.vertical, Theme.Space.x5)
         }
         .frame(width: 640, height: 760)
+        .background(Theme.surface)
+        .tint(Theme.accent)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in recheck() }
-        .confirmationDialog("Replace the MLX-Gen in Applications?", isPresented: $confirmReplace) {
+        .confirmationDialog("Replace the Anime Generator in Applications?", isPresented: $confirmReplace) {
             Button("Replace") { move() }
         } message: {
-            Text("There's already a MLX-Gen in \(AppInstaller.destinationFolder.path). This copy replaces it; your "
+            Text("There's already an Anime Generator in \(AppInstaller.destinationFolder.path). This copy replaces it; your "
                  + "models, images and settings stay.")
         }
-        .alert("Couldn't move MLX-Gen", isPresented: Binding(get: { installError != nil },
+        .alert("Couldn't move Anime Generator", isPresented: Binding(get: { installError != nil },
                                                              set: { if !$0 { installError = nil } })) {
             Button("OK") { installError = nil }
         } message: {
@@ -127,27 +135,34 @@ struct SetupView: View {
     }
 
     private var header: some View {
-        VStack(spacing: 8) {
-            Image(nsImage: NSApplication.shared.applicationIconImage).resizable().frame(width: 84, height: 84)
-            Text("Welcome to MLX-Gen").font(.system(size: 26, weight: .bold))
+        VStack(spacing: Theme.Space.x4) {
+            Image(nsImage: NSApplication.shared.applicationIconImage)
+                .resizable()
+                .frame(width: 80, height: 80)
+                .accessibilityHidden(true)
+            Text("Welcome to Anime Generator")
+                .font(Theme.Typo.display)
+                .foregroundStyle(Theme.ink)
             Text("Anime images generated on this Mac, entirely in MLX. Put the models in a folder with ComfyUI's "
                  + "layout and pick the ones you want: each model is optional.")
-                .multilineTextAlignment(.center).foregroundStyle(.secondary)
+                .font(Theme.Typo.body)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Theme.inkSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: 480)
         }
-        .padding(.top, 8)
+        .padding(.top, Theme.Space.x4)
     }
 
     // MARK: Rows
 
     @ViewBuilder private var appRow: some View {
         if AppInstaller.isInApplications {
-            row("app.badge.checkmark", .blue, "MLX-Gen is in Applications",
+            row("app.badge.checkmark", "Anime Generator is in Applications",
                 "Updates install in place (\(Self.abbreviated(AppInstaller.bundle.deletingLastPathComponent())))",
                 ok: true) { EmptyView() }
         } else {
-            row("app.badge", .blue, "Move MLX-Gen to Applications",
+            row("app.badge", "Move Anime Generator to Applications",
                 "It's running from \(Self.short(AppInstaller.bundle.deletingLastPathComponent())). In Applications it can "
                     + "update itself.", ok: false) {
                 Button("Move to Applications") {
@@ -159,17 +174,17 @@ struct SetupView: View {
 
     @ViewBuilder private var foldersRow: some View {
         if model.isRemote {
-            row("network", .teal, "Generating on \(model.generatorName)",
+            row("network", "Generating on \(model.generatorName)",
                 "Images are made on that Mac with its models; this Mac needs none. Change it in Settings → Generator.",
                 ok: model.remoteInfo != nil) { EmptyView() }
         } else {
             let exists = FileManager.default.fileExists(atPath: modelsPath)
-            row("folder.fill", .orange, "Models folder",
+            row("folder.fill", "Models folder",
                 exists ? Self.abbreviated(URL(fileURLWithPath: modelsPath)) + "\nSame layout as ComfyUI: checkpoints/, "
                     + "diffusion_models/, text_encoders/, vae/, upscale_models/, detectors/, loras/"
                     : "Choose the folder with your models (ComfyUI's models folder works as it is).",
                 ok: exists) {
-                HStack(spacing: 6) {
+                HStack(spacing: Theme.Space.x3) {
                     if exists {
                         Button("Show") { NSWorkspace.shared.open(URL(fileURLWithPath: modelsPath)) }
                     }
@@ -179,9 +194,8 @@ struct SetupView: View {
         }
     }
 
-    private func presetRow(_ p: ModelPreset, index: Int) -> some View {
+    private func presetRow(_ p: ModelPreset) -> some View {
         let missing = model.missingFiles(p)
-        let colors: [Color] = [.pink, .purple, .indigo, .blue, .mint]
         let detail: String
         if missing.isEmpty {
             detail = "Ready"
@@ -190,7 +204,7 @@ struct SetupView: View {
         } else {
             detail = "Missing " + missing.map { "\($0)" }.joined(separator: ", ")
         }
-        return row("photo.artframe", colors[index % colors.count], p.name, detail, ok: missing.isEmpty) {
+        return row("photo.artframe", p.name, detail, ok: missing.isEmpty) {
             if !missing.isEmpty && !model.isRemote { getIt(missing) }
         }
     }
@@ -198,7 +212,7 @@ struct SetupView: View {
     private var upscalerRow: some View {
         let name = model.settings.hiresUpscaler
         let ok = model.upscalerAvailable(name)
-        return row("arrow.up.left.and.arrow.down.right", .green, "Upscaler",
+        return row("arrow.up.left.and.arrow.down.right", "Upscaler",
                    ok ? "\(name): hi-res fix and Upscale use it"
                       : "Optional, for hi-res fix and Upscale: \(name) (18 MB) in upscale_models/",
                    ok: ok) {
@@ -208,7 +222,7 @@ struct SetupView: View {
 
     private var faceRow: some View {
         let ok = model.faceDetectorAvailable
-        return row("face.smiling", .yellow, "Face repair",
+        return row("face.smiling", "Face repair",
                    ok ? "face_yolov8m finds the faces to repaint"
                       : "Optional: face_yolov8m.pt converted with scripts/convert_yolov8_safe.py, in detectors/",
                    ok: ok) {
@@ -234,37 +248,51 @@ struct SetupView: View {
 
     // MARK: Layout
 
-    private func row<Control: View>(_ symbol: String, _ color: Color, _ title: String, _ detail: String,
+    private func row<Control: View>(_ symbol: String, _ title: String, _ detail: String,
                                     ok: Bool?, @ViewBuilder control: () -> Control) -> some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: Theme.Space.x6) {
             Image(systemName: symbol)
-                .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
-                .frame(width: 30, height: 30)
-                .background(color.gradient, in: RoundedRectangle(cornerRadius: 7))
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(title).fontWeight(.medium)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(ok == false ? Theme.warning : Theme.inkSecondary)
+                .frame(width: 32, height: 32)
+                .background(Theme.sunken, in: RoundedRectangle(cornerRadius: Theme.Radius.sm))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Theme.Space.x1) {
+                HStack(spacing: Theme.Space.x3) {
+                    Text(title)
+                        .font(Theme.Typo.bodyMedium)
+                        .foregroundStyle(Theme.ink)
                     if let ok {
                         Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                            .foregroundStyle(ok ? .green : .orange)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(ok ? Theme.success : Theme.warning)
+                            .accessibilityLabel(ok ? "Ready" : "Needs attention")
                     }
                 }
-                Text(detail).font(.callout).foregroundStyle(.secondary)
+                Text(detail)
+                    .font(Theme.Typo.caption)
+                    .foregroundStyle(Theme.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: Theme.Space.x4)
             control()
         }
-        .padding(.vertical, 9).padding(.horizontal, 14)
+        .padding(.vertical, Theme.Space.x5)
+        .padding(.horizontal, Theme.Space.x6)
     }
 
     private func group<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title.uppercased()).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.leading, 6)
-            VStack(spacing: 0) { content() }
-                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+        VStack(alignment: .leading, spacing: Theme.Space.x3) {
+            Text(title)
+                .font(Theme.Typo.sectionTitle)
+                .foregroundStyle(Theme.inkSecondary)
+                .padding(.horizontal, Theme.Space.x4)
+            VStack(spacing: 0) {
+                Hairline()
+                content()
+                Hairline()
+            }
         }
     }
 

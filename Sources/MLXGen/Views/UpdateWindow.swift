@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 
 /// The Software Update window: opens by itself when an automatic check finds a new version, and from
-/// MLX-Gen → Check for Updates… and the toolbar's "Update to …" button. Shows what's new, downloads, checks and
-/// installs the update, then MLX-Gen reopens. The channel and automatic checks are in Settings → Updates.
+/// Anime Generator → Check for Updates… and the toolbar's "Update to …" button. Shows what's new, downloads, checks and
+/// installs the update, then Anime Generator reopens. The channel and automatic checks are in Settings → Updates.
 struct SoftwareUpdateView: View {
     static let windowID = "update"
     @Environment(AppModel.self) private var model
@@ -15,27 +15,37 @@ struct SoftwareUpdateView: View {
     private var busy: Bool { model.queueCount > 0 || model.servingClient != nil }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .center, spacing: 14) {
+        VStack(alignment: .leading, spacing: Theme.Space.x6) {
+            HStack(alignment: .center, spacing: Theme.Space.x6) {
                 Image(nsImage: NSApplication.shared.applicationIconImage)
-                    .resizable().frame(width: 64, height: 64)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(heading).font(.title2.weight(.semibold))
-                    Text(subheading).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .resizable()
+                    .frame(width: 64, height: 64)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: Theme.Space.x2) {
+                    Text(heading)
+                        .font(Theme.Typo.display)
+                        .foregroundStyle(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(subheading)
+                        .font(Theme.Typo.body)
+                        .foregroundStyle(Theme.inkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             if let release, !release.notes.isEmpty {
                 ScrollView {
                     Text(Self.notes(release.notes))
+                        .font(Theme.Typo.body)
+                        .foregroundStyle(Theme.ink)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(12)
+                        .padding(Theme.Space.x6)
                 }
                 .frame(height: 220)
-                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+                .background(Theme.sunken, in: RoundedRectangle(cornerRadius: Theme.Radius.md))
+                .accessibilityLabel("Release notes")
             }
-            HStack(spacing: 10) {
+            HStack(spacing: Theme.Space.x5) {
                 if let release {
                     Button("View on GitHub") { NSWorkspace.shared.open(release.page) }
                 }
@@ -44,18 +54,23 @@ struct SoftwareUpdateView: View {
                 buttons
             }
         }
-        .padding(22)
+        .padding(.horizontal, Theme.Space.x12)
+        .padding(.bottom, Theme.Space.x10)
+        // room for the window's traffic lights
+        .padding(.top, 44)
         .frame(width: 540)
+        .background(Theme.surface)
+        .tint(Theme.accent)
     }
 
     private var heading: String {
         switch updater.state {
         case .checking: "Checking for updates…"
-        case .upToDate: "MLX-Gen is up to date"
+        case .upToDate: "Anime Generator is up to date"
         case .failed: release == nil ? "Couldn't check for updates" : "Couldn't install the update"
         case .idle: "Software Update"
         case .available, .downloading, .installing:
-            "MLX-Gen \(release?.version ?? "")\(release?.prerelease == true ? " (beta)" : "") is available"
+            "Anime Generator \(release?.version ?? "")\(release?.prerelease == true ? " (beta)" : "") is available"
         }
     }
 
@@ -70,7 +85,7 @@ struct SoftwareUpdateView: View {
             let last = updater.lastCheck.map { " Last checked \($0.formatted(.relative(presentation: .named)))." } ?? ""
             return "You have version \(current).\(last)"
         case .available, .downloading, .installing:
-            return "You have \(current). The update installs in place and MLX-Gen reopens by itself; your models, "
+            return "You have \(current). The update installs in place and Anime Generator reopens by itself; your models, "
                 + "images and settings stay."
         }
     }
@@ -79,21 +94,27 @@ struct SoftwareUpdateView: View {
         switch updater.state {
         case .checking:
             ProgressView().controlSize(.small)
+                .accessibilityLabel("Checking for updates")
         case .downloading:
             if let f = updater.downloadProgress {
-                ProgressView(value: f).frame(width: 120)
-                Text("\(Int(f * 100)) %").monospacedDigit().foregroundStyle(.secondary)
+                ProgressView(value: f).frame(width: 120).tint(Theme.accent)
+                    .accessibilityLabel("Download progress")
+                Text("\(Int(f * 100)) %")
+                    .font(Theme.Typo.numberCaption)
+                    .foregroundStyle(Theme.inkSecondary)
             } else {
                 ProgressView().controlSize(.small)
-                Text("Downloading…").foregroundStyle(.secondary)
+                    .accessibilityLabel("Downloading the update")
+                Text("Downloading…").font(Theme.Typo.body).foregroundStyle(Theme.inkSecondary)
             }
         case .installing:
             ProgressView().controlSize(.small)
-            Text("Installing…").foregroundStyle(.secondary)
+            Text("Installing…").font(Theme.Typo.body).foregroundStyle(Theme.inkSecondary)
         case .available:
             if busy {
                 Text(model.servingClient != nil ? "Waiting for the other Mac's image" : "Waiting for the queue")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(Theme.Typo.body)
+                    .foregroundStyle(Theme.inkSecondary)
             }
         default:
             EmptyView()

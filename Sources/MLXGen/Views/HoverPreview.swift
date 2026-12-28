@@ -59,21 +59,29 @@ struct HoverPreviewCard: View {
     private let height: CGFloat = 440
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Theme.Space.x3) {
             Image(nsImage: item.image)
                 .resizable()
                 .interpolation(.high)
                 .aspectRatio(contentMode: .fit)
                 .frame(height: height)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-            Text(item.title).font(.headline).lineLimit(1)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
+            Text(item.title)
+                .font(Theme.Typo.title)
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
             if let subtitle = item.subtitle {
-                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(subtitle)
+                    .font(Theme.Typo.caption)
+                    .foregroundStyle(Theme.inkSecondary)
+                    .lineLimit(1)
             }
         }
-        .padding(10)
-        .frame(width: height * item.image.size.width / max(1, item.image.size.height) + 20, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .shadow(radius: 12, y: 4)
+        .padding(Theme.Space.x5)
+        .frame(width: height * item.image.size.width / max(1, item.image.size.height) + Theme.Space.x5 * 2,
+               alignment: .leading)
+        .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.Radius.lg))
+        .shadow(color: Theme.shadow, radius: 12, y: 4)
+        .accessibilityElement(children: .combine)
     }
 }

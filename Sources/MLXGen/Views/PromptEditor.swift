@@ -67,6 +67,8 @@ final class CompletionController {
 struct PromptTextView: NSViewRepresentable {
     @Binding var text: String
     var completion: CompletionController?
+    var accessibilityLabel: String = "Prompt"
+    var onFocusChange: (Bool) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -83,11 +85,12 @@ struct PromptTextView: NSViewRepresentable {
         tv.font = .systemFont(ofSize: 13)
         tv.textColor = .labelColor
         tv.drawsBackground = false
-        tv.textContainerInset = NSSize(width: 2, height: 4)
+        tv.textContainerInset = NSSize(width: 6, height: 6)
         tv.isAutomaticQuoteSubstitutionEnabled = false
         tv.isAutomaticDashSubstitutionEnabled = false
         tv.isAutomaticTextReplacementEnabled = false
         tv.isContinuousSpellCheckingEnabled = false
+        tv.setAccessibilityLabel(accessibilityLabel)
         tv.string = text
         return scroll
     }
@@ -111,6 +114,14 @@ struct PromptTextView: NSViewRepresentable {
             MainActor.assumeIsolated { parent.completion?.update(for: tv) }
         }
 
+        func textDidBeginEditing(_ notification: Notification) {
+            MainActor.assumeIsolated { parent.onFocusChange(true) }
+        }
+
+        func textDidEndEditing(_ notification: Notification) {
+            MainActor.assumeIsolated { parent.onFocusChange(false) }
+        }
+
         func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
             MainActor.assumeIsolated {
                 guard let c = parent.completion, !c.suggestions.isEmpty else { return false }
@@ -127,32 +138,89 @@ struct PromptTextView: NSViewRepresentable {
     }
 }
 
-/// Editor + placeholder + suggestion list, styled like a text field.
-struct PromptField: View {
+/// Editor + placeholder + suggestion list, styled like a text field with a visible focus outline.
+struct PromptField<Accessory: View>: View {
     let title: String
     @Binding var text: String
-    var placeholder: String
-    var completion: CompletionController?
-    var minHeight: CGFloat = 56
+    let placeholder: String
+    let completion: CompletionController?
+    let minHeight: CGFloat
+    let accessory: () -> Accessory
+    @State private var focused = false
+
+    init(
+        title: String,
+        text: Binding<String>,
+        placeholder: String,
+        completion: CompletionController? = nil,
+        minHeight: CGFloat = 56,
+        @ViewBuilder accessory: @escaping () -> Accessory
+    ) {
+        self.title = title
+        self._text = text
+        self.placeholder = placeholder
+        self.completion = completion
+        self.minHeight = minHeight
+        self.accessory = accessory
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: Theme.Space.x3) {
+            HStack(alignment: .center, spacing: Theme.Space.x4) {
+                Text(title)
+                    .font(Theme.Typo.label)
+                    .foregroundStyle(Theme.inkSecondary)
+                Spacer(minLength: 0)
+                accessory()
+            }
+            .frame(minHeight: 18)
+
             ZStack(alignment: .topLeading) {
-                PromptTextView(text: $text, completion: completion)
-                    .frame(height: minHeight)
+                PromptTextView(
+                    text: $text,
+                    completion: completion,
+                    accessibilityLabel: title,
+                    onFocusChange: { focused = $0 }
+                )
+                .frame(height: minHeight)
                 if text.isEmpty {
-                    Text(placeholder).foregroundStyle(.tertiary).padding(.horizontal, 7).padding(.vertical, 4)
+                    Text(placeholder)
+                        .font(Theme.Typo.body)
+                        .foregroundStyle(Theme.inkTertiary)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
                         .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
             }
-            .padding(4)
-            .background(.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+            .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.Radius.md))
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.Radius.md)
+                    .strokeBorder(focused ? Theme.accent : Theme.controlRule, lineWidth: focused ? 2 : 1)
+            )
+
             if let c = completion, !c.suggestions.isEmpty {
                 SuggestionList(controller: c)
             }
         }
+    }
+}
+
+extension PromptField where Accessory == EmptyView {
+    init(
+        title: String,
+        text: Binding<String>,
+        placeholder: String,
+        completion: CompletionController? = nil,
+        minHeight: CGFloat = 56
+    ) {
+        self.init(
+            title: title,
+            text: text,
+            placeholder: placeholder,
+            completion: completion,
+            minHeight: minHeight
+        ) { EmptyView() }
     }
 }
 
@@ -162,37 +230,56 @@ struct SuggestionList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(controller.suggestions.enumerated()), id: \.element.id) { i, s in
-                HStack(spacing: 6) {
-                    Circle().fill(color(for: s.category)).frame(width: 6, height: 6)
+                HStack(spacing: Theme.Space.x4) {
                     Text(s.tag)
-                    if let a = s.matchedAlias { Text("← \(a)").foregroundStyle(.secondary) }
-                    Spacer()
-                    Text(s.count.formatted(.number.notation(.compactName))).foregroundStyle(.secondary).monospacedDigit()
+                        .font(Theme.Typo.body)
+                        .foregroundStyle(Theme.ink)
+                    if let a = s.matchedAlias {
+                        Text("from \(a)")
+                            .font(Theme.Typo.caption)
+                            .foregroundStyle(Theme.inkSecondary)
+                    }
+                    Spacer(minLength: 8)
+                    Text(categoryLabel(s.category))
+                        .font(Theme.Typo.micro)
+                        .foregroundStyle(Theme.inkSecondary)
+                    Text(s.count.formatted(.number.notation(.compactName)))
+                        .font(Theme.Typo.numberCaption)
+                        .foregroundStyle(Theme.inkSecondary)
+                        .frame(minWidth: 34, alignment: .trailing)
                 }
-                .font(.callout)
-                .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(i == controller.selected ? Color.accentColor.opacity(0.18) : .clear,
-                            in: RoundedRectangle(cornerRadius: 4))
+                .padding(.horizontal, Theme.Space.x4)
+                .frame(minHeight: 26)
+                .background(i == controller.selected ? Theme.accentWash : Color.clear,
+                            in: RoundedRectangle(cornerRadius: Theme.Radius.xs))
                 .contentShape(Rectangle())
                 .onTapGesture { controller.accept(s) }
+                .accessibilityLabel("\(s.tag), \(categoryLabel(s.category)), \(s.count) posts")
+                .accessibilityValue(i == controller.selected ? "Selected" : "")
+                .accessibilityAddTraits(i == controller.selected ? [.isButton, .isSelected] : .isButton)
+                .accessibilityAction { controller.accept(s) }
             }
-            Text("↑↓ to choose · Tab or Return to insert · Esc to close")
-                .font(.caption2).foregroundStyle(.tertiary).padding(.horizontal, 8).padding(.top, 2)
+            Text("↑↓ to choose. Tab or Return inserts. Esc closes.")
+                .font(Theme.Typo.micro)
+                .foregroundStyle(Theme.inkTertiary)
+                .padding(.horizontal, Theme.Space.x4)
+                .padding(.top, Theme.Space.x1)
         }
-        .padding(4)
-        .frame(maxWidth: 380, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+        .padding(Theme.Space.x1)
+        .frame(maxWidth: 400, alignment: .leading)
+        .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.Radius.md))
+        .shadow(color: Theme.shadow.opacity(0.5), radius: 8, y: 3)
     }
 
-    // Danbooru categories: 0 general, 1 artist, 3 copyright, 4 character, 5 meta
-    func color(for category: Int) -> Color {
+    /// Danbooru categories: 0 general, 1 artist, 3 copyright, 4 character, 5 meta.
+    /// A text label replaces the old color-only dots so the category is readable and not color-dependent.
+    private func categoryLabel(_ category: Int) -> String {
         switch category {
-        case 1: .red
-        case 3: .purple
-        case 4: .green
-        case 5: .orange
-        default: .blue
+        case 1: "artist"
+        case 3: "copyright"
+        case 4: "character"
+        case 5: "meta"
+        default: "tag"
         }
     }
 }

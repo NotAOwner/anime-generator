@@ -15,7 +15,7 @@ struct StyleEntry: Identifiable, Hashable, Sendable {
 }
 
 /// The style list (16,006 artists, one 2.3 MB file downloaded once) and its samples, each downloaded the first
-/// time it's shown and kept in Application Support/MLX-Gen/data/styles.
+/// time it's shown and kept in Application Support/Anime Generator/data/styles.
 @MainActor @Observable
 final class StyleStore {
     enum State: Equatable { case idle, loading, ready, failed(String) }

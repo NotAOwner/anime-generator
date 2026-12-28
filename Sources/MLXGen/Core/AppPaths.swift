@@ -5,13 +5,15 @@ enum AppPaths {
     static let modelsKey = "modelsFolder"
     static let outputKey = "outputFolder"
 
-    /// `MLX-Gen`, or the `WAI Gen` folder of a copy from before the rename (its data keeps working).
+    /// `Anime Generator`, or an older copy's `MLX-Gen` / `WAI Gen` folder (its data keeps working).
     static var support: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let fm = FileManager.default
-        let current = base.appendingPathComponent("MLX-Gen", isDirectory: true)
-        let legacy = base.appendingPathComponent("WAI Gen", isDirectory: true)
-        let url = !fm.fileExists(atPath: current.path) && fm.fileExists(atPath: legacy.path) ? legacy : current
+        let current = base.appendingPathComponent("Anime Generator", isDirectory: true)
+        let legacy = ["MLX-Gen", "WAI Gen"]
+            .map { base.appendingPathComponent($0, isDirectory: true) }
+            .first { fm.fileExists(atPath: $0.path) }
+        let url = !fm.fileExists(atPath: current.path) && legacy != nil ? legacy! : current
         try? fm.createDirectory(at: url, withIntermediateDirectories: true)
         return url
     }
@@ -35,7 +37,8 @@ enum AppPaths {
             if let p = UserDefaults.standard.string(forKey: modelsKey) { return URL(fileURLWithPath: p) }
             // the app's own folder, else the first existing ComfyUI-style models folder (change it in Settings)
             let home = FileManager.default.homeDirectoryForCurrentUser
-            let candidates = ["MLX-Gen/models", "ComfyUI-Shared/models", "ComfyUI/models", "Documents/ComfyUI/models"].map {
+            let candidates = ["Anime Generator/models", "MLX-Gen/models", "WAI Gen/models", "ComfyUI-Shared/models",
+                              "ComfyUI/models", "Documents/ComfyUI/models"].map {
                 home.appendingPathComponent($0, isDirectory: true)
             }
             return candidates.first { FileManager.default.fileExists(atPath: $0.path) } ?? candidates[0]
@@ -47,10 +50,12 @@ enum AppPaths {
         get {
             if let p = UserDefaults.standard.string(forKey: outputKey) { return URL(fileURLWithPath: p) }
             let pictures = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask)[0]
-            // an older copy's pictures folder: keep showing those images
-            let legacy = pictures.appendingPathComponent("WAI Gen", isDirectory: true)
-            if FileManager.default.fileExists(atPath: legacy.path) { return legacy }
-            return pictures.appendingPathComponent("MLX-Gen", isDirectory: true)
+            // older copies' pictures folders: keep showing those images
+            let legacy = ["MLX-Gen", "WAI Gen"]
+                .map { pictures.appendingPathComponent($0, isDirectory: true) }
+                .first { FileManager.default.fileExists(atPath: $0.path) }
+            if let legacy { return legacy }
+            return pictures.appendingPathComponent("Anime Generator", isDirectory: true)
         }
         set { UserDefaults.standard.set(newValue.path, forKey: outputKey) }
     }

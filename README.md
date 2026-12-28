@@ -1,6 +1,6 @@
-<img src="Resources/AppIcon-1024.png" width="128" alt="MLX-Gen icon">
+<img src="Resources/AppIcon-1024.png" width="128" alt="Anime Generator icon">
 
-# MLX-Gen
+# Anime Generator
 
 A native macOS app (SwiftUI) for generating anime images with the **WAI** model family. It runs
 the models itself, entirely in [MLX](https://github.com/ml-explore/mlx-swift): no Python, no ComfyUI server,
@@ -61,7 +61,7 @@ Picking a model applies its recommended settings (steps, CFG, sampler, size, hi-
 
 ## Speed (Apple M5 Max)
 
-| | MLX-Gen | Before |
+| | Anime Generator | Before |
 |---|---|---|
 | WAI v16, 832×1216, 28 steps | **~12 s** (MLX) | 15.6 s ComfyUI, 37.7 s stable-diffusion.cpp |
 | WAI-ANIMA VAE decode, 1024×1344 | **0.27 s** (MLX) | ~45 s (stable-diffusion.cpp Metal) |
@@ -87,24 +87,24 @@ More numbers, including what was tried and dropped: [docs/PERFORMANCE.md](docs/P
 
 ## Install and update
 
-Download `MLX-Gen.zip` from [Releases](https://github.com/NotAOwner/mlx-gen/releases), unzip it and move
-**MLX-Gen.app** to Applications (or ~/Applications). The app isn't notarized: the first time, macOS refuses to open
+Download `Anime-Generator.zip` from [Releases](https://github.com/NotAOwner/anime-generator/releases), unzip it and move
+**Anime Generator.app** to Applications (or ~/Applications). The app isn't notarized: the first time, macOS refuses to open
 it; go to **System Settings → Privacy & Security** and press **Open Anyway** (once).
 
-MLX-Gen was called WAI Gen up to 0.6.1: the bundle id, the Application Support folder and the pictures folder of an
-older copy are kept, so its settings, downloads and gallery carry over, and it updates itself to this version (the
-release also carries a `WAI-Gen.zip` for that).
+Anime Generator was called MLX-Gen before this rename, and WAI Gen up to 0.6.1: the bundle id, the Application Support
+folder and the pictures folder of an older copy are kept, so its settings, downloads and gallery carry over, and it
+updates itself to this version (the release also carries `MLX-Gen.zip` and `WAI-Gen.zip` for those copies).
 
-The first time it opens, the **Welcome to MLX-Gen** window shows what's there and what's missing: whether the app is
+The first time it opens, the **Welcome to Anime Generator** window shows what's there and what's missing: whether the app is
 in Applications (a **Move to Applications** button puts it there, which updates need), the models folder, each model's
 files, the upscaler and the face detector, with a **Get It** button to each missing file's download page. Open it
-again from **MLX-Gen → Setup…**.
+again from **Anime Generator → Setup…**.
 
 After that it updates itself from this repository's releases. With automatic checks on (the default) it looks once
 a day; when there's a new version the **Software Update** window opens with what's new, **Later** and **Install and
-Relaunch** (also **MLX-Gen → Check for Updates…** and the **Update to x.y.z** button in the toolbar). The channel
+Relaunch** (also **Anime Generator → Check for Updates…** and the **Update to x.y.z** button in the toolbar). The channel
 is in **Settings → Updates**: **Stable** follows releases, **Beta** also takes pre-releases. Installing downloads the
-release's `MLX-Gen.zip`, checks its size and SHA-256 against GitHub's, that it is MLX-Gen at that version and that
+release's `Anime-Generator.zip`, checks its size and SHA-256 against GitHub's, that it is Anime Generator at that version and that
 its signature is intact, swaps it in place and reopens the app. Models, images and settings live outside the app
 and stay. It waits for queued images (and other Macs' jobs) to finish first. When your copy is signed with your own
 certificate (`SIGN_ID="<certificate>" scripts/make-app.sh`), updates are signed with it too, so macOS keeps its
@@ -119,7 +119,7 @@ pre-release). It builds, zips, tags `v<version>` and creates the GitHub release 
 Requirements: Apple silicon, macOS 14+, Xcode 16+.
 
 ```bash
-scripts/make-app.sh --install   # Release build -> ~/Applications/MLX-Gen.app
+scripts/make-app.sh --install   # Release build -> ~/Applications/Anime Generator.app
 swift scripts/make-icon.swift   # only to redraw the app icon (Resources/AppIcon.icns)
 ```
 
@@ -128,7 +128,7 @@ for the Metal shaders).
 
 ## Models
 
-Put the models in `~/MLX-Gen/models`, the app's own folder, or point **Settings → Models** at any folder with the
+Put the models in `~/Anime Generator/models`, the app's own folder, or point **Settings → Models** at any folder with the
 ComfyUI layout (`~/ComfyUI-Shared/models` or `~/ComfyUI/models` are found automatically):
 
 | File | Where |
@@ -148,15 +148,15 @@ ComfyUI layout (`~/ComfyUI-Shared/models` or `~/ComfyUI/models` are found automa
 Character data, thumbnails and the tag list are downloaded on first start from Character Select SAA's
 data (or copied from an existing SAA install). The style list (2.3 MB) is downloaded the first time you open
 Styles, and each style's sample (about 55 KB) the first time it's shown; they're kept in
-`~/Library/Application Support/MLX-Gen/data/styles` (or `WAI Gen` for a copy from before the rename; delete that
-folder to free the space).
+`~/Library/Application Support/Anime Generator/data/styles` (or `MLX-Gen` / `WAI Gen` for older copies; delete those
+folders to free the space).
 
 ## Generating on another Mac
 
-MLX-Gen on a laptop can use another Mac's GPU and models, e.g. a MacBook Air generating on a MacBook Pro:
+Anime Generator on a laptop can use another Mac's GPU and models, e.g. a MacBook Air generating on a MacBook Pro:
 
 1. On the Mac with the models: **Settings → Share this Mac → Let other Macs generate on this Mac**. It shows a
-   pairing code and its addresses (Wi-Fi and Tailscale, port 47860). Keep MLX-Gen open there.
+   pairing code and its addresses (Wi-Fi and Tailscale, port 47860). Keep Anime Generator open there.
 2. On the laptop: **Settings → Generator → Generate on**: pick that Mac (found automatically on the same network)
    or "Another address" and type its Tailscale name (`macbook-pro.your-tailnet.ts.net`) or 100.x address; enter
    the pairing code and press "Use this Mac".
@@ -164,9 +164,9 @@ MLX-Gen on a laptop can use another Mac's GPU and models, e.g. a MacBook Air gen
 The laptop then shows the other Mac's models, LoRAs and upscalers, the live preview streams back, and the images
 are saved in the laptop's gallery with their settings. The laptop needs no model files (and doesn't load any).
 
-If the laptop says "Network is down" or "No route to host", macOS is blocking MLX-Gen from the local network: allow
+If the laptop says "Network is down" or "No route to host", macOS is blocking Anime Generator from the local network: allow
 it when macOS asks, or turn it on in **System Settings → Privacy & Security → Local Network** (the error has a
-button for it) and reopen MLX-Gen. Every new build asks again. The Tailscale address doesn't need that permission.
+button for it) and reopen Anime Generator. Every new build asks again. The Tailscale address doesn't need that permission.
 
 Protocol: one WebSocket per job (`Sources/WaiRemote`, Network.framework, Bonjour `_waigen._tcp`). The sharing Mac
 accepts only local-network and Tailscale addresses, only after the pairing code (wrong codes are slowed down), and
@@ -174,6 +174,33 @@ only references to files in its own models folder. Over Wi-Fi the traffic isn't 
 Jobs from other Macs queue with the Mac's own jobs and use the models already loaded; Stop on one Mac only stops
 that Mac's job. `mlxgen-cli --remote host[:port] --code ABC-123 -p "..."` (or `--remote bonjour:<name>`) is a
 command-line client.
+
+## Image API (Open WebUI, MLX-Serve, scripts)
+
+**Settings → Image API → Let apps on the network generate images** serves an HTTP API on port 47861 while
+Anime Generator is open, with an API key shown there:
+
+| Route | What |
+|---|---|
+| `GET /v1/models` | the installed models (OpenAI format) |
+| `POST /v1/images/generations` | OpenAI Images API: `prompt`, `model`, `n` (≤ 4), `size` (`832x1216`), `response_format` (`b64_json` / `url`), plus `negative_prompt`, `steps`, `cfg_scale`, `seed` |
+| `POST /mcp` | MCP server (Streamable HTTP) with the tools `generate_image` and `list_image_models` |
+| `GET /images/<id>.png` | the last 16 images, linked from the replies |
+
+Authentication is `Authorization: Bearer <key>` (or `?key=<key>` for clients that can't set headers). An unknown
+model name (Open WebUI's `dall-e-3`) means the model selected in Anime Generator. Images use the model's own defaults
+(quality tags, negative, size, steps, CFG, sampler, step cache) with no LoRAs, hi-res pass or face repair, and queue
+with the app's own jobs. Like "Share this Mac", only local-network and Tailscale addresses can connect; the API
+is plain HTTP, so over Wi-Fi the key, prompts and images aren't encrypted (over Tailscale they are).
+
+- **Open WebUI, image button**: Admin Panel → Settings → Images: engine *Default (Open AI)*, API base URL
+  `http://<mac>:47861/v1`, the key, any model name (or a preset id like `wai-anima`), size e.g. `832x1216`.
+- **Open WebUI or MLX-Serve, as a tool the model calls**: add an MCP server `http://<mac>:47861/mcp`
+  (Streamable HTTP, Bearer key). In MLX-Serve's `~/.mlx-serve/mcp.json`:
+  `"anime-generator": {"url": "http://127.0.0.1:47861/mcp?key=<key>"}`.
+- **curl**: `curl -H "Authorization: Bearer <key>" -d '{"prompt":"1girl, smile"}' http://<mac>:47861/v1/images/generations`
+
+`mlxgen-cli --api-test [port]` serves the same routes with dummy images, for testing a client.
 
 ## How WAI-ANIMA runs in MLX
 
