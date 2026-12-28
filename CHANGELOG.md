@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 (2026-12-28)
 
+- **Redesigned macOS SwiftUI interface**: unified light and dark design tokens (`Theme.swift`), artwork-led canvas, cleaner inspector controls, tabular numerals, accessible focus outlines, and Reduce Motion support.
 - **Anime Generator**: the app and repository are renamed from MLX-Gen
   ([NotAOwner/anime-generator](https://github.com/NotAOwner/anime-generator)). The bundle id, Bonjour service and
   older app/data folders stay compatible, and releases include `MLX-Gen.zip` and `WAI-Gen.zip` for older copies.
